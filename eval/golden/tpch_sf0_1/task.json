@@ -1,0 +1,68 @@
+{
+  "task_id": "tpch_revenue",
+  "dataset": "tpch",
+  "raw_folder": "tpch_sf0_1",
+  "request_text": "Report revenue after discount in total, by customer region and by order date, and the number of orders by order status.",
+  "clarification": "Revenue means l_extendedprice * (1 - l_discount), before tax. The region is the region of the customer. Count each order once. Load every new batch as a full replacement.",
+  "files": [
+    "customer.csv",
+    "lineitem.csv",
+    "nation.csv",
+    "orders.csv",
+    "part.csv",
+    "partsupp.csv",
+    "region.csv",
+    "supplier.csv"
+  ],
+  "answers": [
+    {
+      "name": "revenue_total",
+      "question": "Revenue after discount",
+      "sql": "SELECT sum(l_extendedprice::DECIMAL(15,2) * (1 - l_discount::DECIMAL(15,2))) AS revenue FROM lineitem"
+    },
+    {
+      "name": "revenue_by_region",
+      "question": "Revenue after discount by customer region",
+      "sql": "SELECT r_name AS region, sum(l_extendedprice::DECIMAL(15,2) * (1 - l_discount::DECIMAL(15,2))) AS revenue FROM lineitem JOIN orders ON o_orderkey = l_orderkey JOIN customer ON c_custkey = o_custkey JOIN nation ON n_nationkey = c_nationkey JOIN region ON r_regionkey = n_regionkey GROUP BY r_name"
+    },
+    {
+      "name": "orders_by_status",
+      "question": "Number of orders by status",
+      "sql": "SELECT o_orderstatus AS status, count(*) AS orders FROM orders GROUP BY o_orderstatus"
+    },
+    {
+      "name": "revenue_by_order_date",
+      "question": "Revenue after discount by order date",
+      "sql": "SELECT o_orderdate AS order_date, sum(l_extendedprice::DECIMAL(15,2) * (1 - l_discount::DECIMAL(15,2))) AS revenue FROM lineitem JOIN orders ON o_orderkey = l_orderkey GROUP BY o_orderdate"
+    }
+  ],
+  "faults": {
+    "null_key": {
+      "file": "orders.csv",
+      "column": "o_orderkey"
+    },
+    "duplicate_key": {
+      "file": "lineitem.csv",
+      "column": "l_orderkey"
+    },
+    "orphan_child": {
+      "file": "lineitem.csv",
+      "column": "l_orderkey",
+      "value": "999999999"
+    },
+    "unknown_status": {
+      "file": "orders.csv",
+      "column": "o_orderstatus",
+      "value": "X"
+    },
+    "bad_date": {
+      "file": "orders.csv",
+      "column": "o_orderdate",
+      "value": "1996-13-45"
+    },
+    "negative_amount": {
+      "file": "lineitem.csv",
+      "column": "l_extendedprice"
+    }
+  }
+}
