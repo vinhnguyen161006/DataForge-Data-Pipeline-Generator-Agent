@@ -2,3 +2,7 @@ extend = "../backend/pyproject.toml"
 
 [lint]
 extend-select = ["AIR"]
+
+[lint.per-file-ignores]
+"dags/dataforge_pipelines.py" = ["S603", "S310"]
+"tests/**/*.py" = ["S101"]
