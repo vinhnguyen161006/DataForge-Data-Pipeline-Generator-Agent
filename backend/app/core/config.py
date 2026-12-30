@@ -45,6 +45,7 @@ class ApiSettings(BaseProcessSettings):
     retrieval_top_k: int = 3
 
     github_token: SecretStr = SecretStr("")
+    service_token: SecretStr = SecretStr("")
 
     optimizer: OptimizerBudget = Field(default_factory=OptimizerBudget)
 
@@ -87,9 +88,13 @@ class PublisherSettings(BaseProcessSettings):
     )
 
     metabase_url: str = "http://localhost:3000"
+    metabase_public_url: str | None = None
     metabase_user: str = "admin@dataforge.local"
     metabase_password: SecretStr = SecretStr("")
     metabase_database_id: int | None = None
+    metabase_database_name: str = "DataForge warehouse"
+    metabase_reader_user: str = "metabase_reader"
+    metabase_reader_password: SecretStr = SecretStr("")
 
 
 @lru_cache
