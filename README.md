@@ -89,7 +89,7 @@ Full boundary rules and schema ownership per database: [ARCHITECT.md](ARCHITECT.
 
 ## Key Capabilities & Technical Highlights
 
-> These describe the target design of the first release. See [Project Status](#-project-status--roadmap) for what is implemented today.
+> Everything below is implemented. What has and has not been verified: [Project Status](#project-status).
 
 ### 1. Evidence-Backed Profiling
 - **Format sniffing**: encoding, delimiter, quote, null tokens and date formats are detected per file, with a preview the Engineer confirms before anything is profiled. Original files are stored byte-for-byte with their read configuration.
@@ -178,7 +178,7 @@ cp .env.example .env
 cp backend/.env.example backend/.env
 ```
 
-Set at least `DATAFORGE_GEMINI_API_KEY` and `METABASE_ADMIN_PASSWORD` in `.env`.
+Set at least `DATAFORGE_GEMINI_API_KEY` and `METABASE_ADMIN_PASSWORD` in `.env`, and replace every `change-me`. All settings: [docs/deployment.md](docs/deployment.md).
 
 ### 2. Launch the Full Stack with Docker Compose
 ```bash
@@ -240,7 +240,7 @@ DataForge/
 ├── airflow/                   # Airflow image, fixed DAG template, pinned dbt virtualenv
 ├── eval/                      # Offline evaluation suite and golden datasets
 ├── infra/postgres/            # Database and role initialization
-├── docs/                      # Specification and architecture diagram
+├── docs/                      # Specification, deployment, user guide, final report
 ├── scripts/                   # Convention checker (no comments, ASCII-only code)
 └── docker-compose.yml         # Postgres, Qdrant, Metabase, backend, workers, Airflow
 ```
@@ -255,13 +255,14 @@ cd backend
 # Unit tests (no services needed)
 uv run --locked pytest -q
 
-# Include the Postgres integration tests
+# Include the Postgres integration tests (add DATAFORGE_TEST_METABASE_URL and
+# DATAFORGE_TEST_QDRANT_URL for the tests that need those services)
 export DATAFORGE_TEST_DATABASE_URL=postgresql+asyncpg://dataforge:dataforge@localhost:5432/dataforge_app
 uv run --locked pytest -q
 
 # The same checks CI runs
-uv run --locked ruff check . ../airflow ../scripts
-uv run --locked ruff format --check . ../airflow ../scripts
+uv run --locked ruff check . ../airflow ../eval ../scripts
+uv run --locked ruff format --check . ../airflow ../eval ../scripts
 uv run --locked mypy app worker tests ../scripts/check_conventions.py
 uv run --locked python ../scripts/check_conventions.py
 
@@ -273,11 +274,26 @@ npm run ci    # Biome, tsc --noEmit, vite build
 | :--- | :--- |
 | `conventions` | No comments in code, ASCII-only source files |
 | `backend-lint` | `ruff format --check`, `ruff check`, strict mypy |
-| `backend-test` | Postgres 16, `alembic upgrade head`, `alembic check`, checkpointer setup, pytest including integration tests |
+| `backend-test` | Postgres 16, `alembic upgrade head`, `alembic check`, checkpointer setup, pytest including integration tests against Metabase and Qdrant |
 | `frontend` | `npm ci`, Biome, `tsc --noEmit`, `vite build` |
-| `images` | `docker compose config`, backend and Airflow images, `dbt --version` in the isolated venv, DAG import |
-| `security` | gitleaks, `pip-audit` (backend and dbt lock), `npm audit` |
+| `images` | `docker compose config`, backend and Airflow images, `dbt --version` in the isolated venv, DAG tests |
+| `security` | gitleaks, `pip-audit` (backend, dbt and export locks), `npm audit` |
 
 ---
 
+## Project Status
 
+The whole first-release scope (FR-01 to FR-21) is implemented. The four mandatory acceptance scenarios pass as automated tests, and the full flow runs on Docker Compose from the web UI.
+
+Not verified yet:
+
+- **Generated content quality.** End-to-end runs used a stand-in LLM that returns hand-written designs and models. No measurement against the live Gemini API exists.
+- **External accounts.** The Vercel deployment and a real GitHub pull request have not been exercised.
+
+Results, limits and open items: [docs/final-report.md](docs/final-report.md) (Vietnamese).
+
+| Document | For |
+| :--- | :--- |
+| [docs/user-guide.md](docs/user-guide.md) | Engineers and Reviewers, including rebuilding from the ZIP |
+| [docs/deployment.md](docs/deployment.md) | Operators: settings, volumes, networks, recovery |
+| [ARCHITECT.md](ARCHITECT.md) | Developers: process and package boundaries |
