@@ -10,7 +10,7 @@ Tài liệu này ghi các quy tắc **ranh giới** mà code phải tuân theo. 
 | Migrate | `alembic upgrade head` + `python -m app.db.checkpointer` | `ApiSettings` | Tạo/nâng schema `dataforge_app` và bảng checkpointer | Chạy lúc có request |
 | Sandbox worker | `python -m worker.main` | `WorkerSettings` | Chạy dbt/DuckDB do LLM sinh trong tiến trình con bị giới hạn | Giữ DSN warehouse, ra Internet (mạng `sandbox` là `internal`) |
 | Publisher | `python -m worker.publisher_main` | `PublisherSettings` | Ghi warehouse, gọi Metabase API | Chạy mã do LLM sinh |
-| Airflow | `airflow scheduler` / `dag-processor` / `api-server` | biến `AIRFLOW__*` | Chạy lại pipeline đã duyệt bằng `/opt/dbt-venv/bin/dbt` | Giữ DSN warehouse, nạp Python tùy ý |
+| Airflow | `airflow scheduler` / `dag-processor` / `api-server` | biến `AIRFLOW__*`, `DATAFORGE_BACKEND_URL`, `DATAFORGE_SERVICE_TOKEN` | Chạy lại pipeline đã duyệt bằng `/opt/dbt-venv/bin/dbt`; hỏi backend lô nào chạy tiếp và nhờ backend xếp job công bố | Giữ DSN warehouse hoặc DSN database ứng dụng, nạp Python tùy ý |
 
 ## 2. Quy tắc phụ thuộc giữa package
 
@@ -19,6 +19,7 @@ api ──> services ──> graph ──> agents ──> (Gemini)
                       │  └──> codegen, profiler, compare, optimizer, jobs
                       └──> jobs (enqueue) ──> worker (qua bảng jobs, không import trực tiếp)
 worker ──> profiler, compare, codegen, publisher, metabase
+airflow ──> api (HTTP, service token) và volume dùng chung; không import code backend
 ```
 
 - `profiler`, `compare`, `optimizer.judge`, `codegen`, `publisher`, `metabase`, `worker` **không import** `app.agents` (trừ `app.agents.schemas`).
@@ -52,3 +53,6 @@ Một instance Postgres, mỗi database chỉ có **một** chủ sở hữu sch
 
 - `default`: mọi service.
 - `sandbox` (`internal: true`): chỉ `postgres` và `sandbox-worker`. Sandbox worker không có đường ra Internet và không thấy Qdrant, Metabase, Airflow.
+- Trình duyệt gọi backend từ địa chỉ khác (SPA trên Vercel) phải nằm trong `DATAFORGE_CORS_ORIGINS`.
+
+Cách dựng, volume và phục hồi job: [docs/deployment.md](docs/deployment.md).
