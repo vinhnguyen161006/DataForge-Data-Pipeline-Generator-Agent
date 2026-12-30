@@ -1,0 +1,550 @@
+{
+  "facts": [
+    {
+      "rationale": "Khóa (l_orderkey, l_linenumber) duy nhất 100% trên 6.001.215 dòng đã đo.",
+      "open_questions": [],
+      "name": "fact_lineitem",
+      "grain": "Một dòng hàng trong một đơn",
+      "source_tables": [
+        "lineitem"
+      ],
+      "measures": [
+        "l_quantity",
+        "l_extendedprice",
+        "l_discount",
+        "l_tax"
+      ],
+      "dimension_keys": [
+        "dim_order",
+        "dim_partsupp"
+      ]
+    },
+    {
+      "rationale": "Mỗi đơn một dòng; o_orderkey duy nhất 100% (1.500.000 dòng).",
+      "open_questions": [],
+      "name": "fact_order",
+      "grain": "Một đơn hàng",
+      "source_tables": [
+        "orders"
+      ],
+      "measures": [
+        "o_totalprice"
+      ],
+      "dimension_keys": [
+        "dim_customer"
+      ]
+    }
+  ],
+  "dimensions": [
+    {
+      "rationale": "Dùng làm chiều thời gian và trạng thái; khóa duy nhất 100%.",
+      "open_questions": [],
+      "name": "dim_order",
+      "business_key": [
+        "o_orderkey"
+      ],
+      "source_table": "orders",
+      "attributes": [
+        "o_custkey",
+        "o_orderstatus",
+        "o_orderdate",
+        "o_orderpriority"
+      ]
+    },
+    {
+      "rationale": "Khách có khóa duy nhất 100% (150.000 dòng).",
+      "open_questions": [],
+      "name": "dim_customer",
+      "business_key": [
+        "c_custkey"
+      ],
+      "source_table": "customer",
+      "attributes": [
+        "c_name",
+        "c_nationkey",
+        "c_mktsegment"
+      ]
+    },
+    {
+      "rationale": "Sản phẩm có khóa duy nhất 100% (200.000 dòng).",
+      "open_questions": [],
+      "name": "dim_part",
+      "business_key": [
+        "p_partkey"
+      ],
+      "source_table": "part",
+      "attributes": [
+        "p_name",
+        "p_brand",
+        "p_type",
+        "p_size",
+        "p_retailprice"
+      ]
+    },
+    {
+      "rationale": "Nhà cung cấp có khóa duy nhất 100% (10.000 dòng).",
+      "open_questions": [],
+      "name": "dim_supplier",
+      "business_key": [
+        "s_suppkey"
+      ],
+      "source_table": "supplier",
+      "attributes": [
+        "s_name",
+        "s_nationkey",
+        "s_acctbal"
+      ]
+    },
+    {
+      "rationale": "25 quốc gia, khóa duy nhất 100%.",
+      "open_questions": [],
+      "name": "dim_nation",
+      "business_key": [
+        "n_nationkey"
+      ],
+      "source_table": "nation",
+      "attributes": [
+        "n_name",
+        "n_regionkey"
+      ]
+    },
+    {
+      "rationale": "5 vùng, khóa duy nhất 100%.",
+      "open_questions": [],
+      "name": "dim_region",
+      "business_key": [
+        "r_regionkey"
+      ],
+      "source_table": "region",
+      "attributes": [
+        "r_name"
+      ]
+    },
+    {
+      "rationale": "Cầu nối N-N giữa part và supplier; khóa ghép duy nhất 100% (800.000 dòng).",
+      "open_questions": [],
+      "name": "dim_partsupp",
+      "business_key": [
+        "ps_partkey",
+        "ps_suppkey"
+      ],
+      "source_table": "partsupp",
+      "attributes": [
+        "ps_availqty",
+        "ps_supplycost"
+      ]
+    }
+  ],
+  "keys": [
+    {
+      "rationale": "Duy nhất 100% (đã đo sf = 1).",
+      "open_questions": [],
+      "table": "fact_lineitem",
+      "columns": [
+        "l_orderkey",
+        "l_linenumber"
+      ],
+      "kind": "composite"
+    },
+    {
+      "rationale": "Duy nhất 100%.",
+      "open_questions": [],
+      "table": "fact_order",
+      "columns": [
+        "o_orderkey"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100%.",
+      "open_questions": [],
+      "table": "dim_order",
+      "columns": [
+        "o_orderkey"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100%.",
+      "open_questions": [],
+      "table": "dim_customer",
+      "columns": [
+        "c_custkey"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100%.",
+      "open_questions": [],
+      "table": "dim_part",
+      "columns": [
+        "p_partkey"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100%.",
+      "open_questions": [],
+      "table": "dim_supplier",
+      "columns": [
+        "s_suppkey"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100%.",
+      "open_questions": [],
+      "table": "dim_nation",
+      "columns": [
+        "n_nationkey"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100%.",
+      "open_questions": [],
+      "table": "dim_region",
+      "columns": [
+        "r_regionkey"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100%.",
+      "open_questions": [],
+      "table": "dim_partsupp",
+      "columns": [
+        "ps_partkey",
+        "ps_suppkey"
+      ],
+      "kind": "composite"
+    }
+  ],
+  "relationships": [
+    {
+      "rationale": "0 mồ côi (đã đo).",
+      "open_questions": [],
+      "child_table": "fact_lineitem",
+      "child_columns": [
+        "l_orderkey"
+      ],
+      "parent_table": "dim_order",
+      "parent_columns": [
+        "o_orderkey"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "0 mồ côi (đã đo); khóa ngoại ghép.",
+      "open_questions": [],
+      "child_table": "fact_lineitem",
+      "child_columns": [
+        "l_partkey",
+        "l_suppkey"
+      ],
+      "parent_table": "dim_partsupp",
+      "parent_columns": [
+        "ps_partkey",
+        "ps_suppkey"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "Cùng một đơn; quan hệ 1-1 theo khóa.",
+      "open_questions": [],
+      "child_table": "fact_order",
+      "child_columns": [
+        "o_orderkey"
+      ],
+      "parent_table": "dim_order",
+      "parent_columns": [
+        "o_orderkey"
+      ],
+      "cardinality": "one_to_one"
+    },
+    {
+      "rationale": "0 mồ côi (đã đo).",
+      "open_questions": [],
+      "child_table": "dim_order",
+      "child_columns": [
+        "o_custkey"
+      ],
+      "parent_table": "dim_customer",
+      "parent_columns": [
+        "c_custkey"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "0 mồ côi (đã đo).",
+      "open_questions": [],
+      "child_table": "dim_customer",
+      "child_columns": [
+        "c_nationkey"
+      ],
+      "parent_table": "dim_nation",
+      "parent_columns": [
+        "n_nationkey"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "0 mồ côi (đã đo).",
+      "open_questions": [],
+      "child_table": "dim_supplier",
+      "child_columns": [
+        "s_nationkey"
+      ],
+      "parent_table": "dim_nation",
+      "parent_columns": [
+        "n_nationkey"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "0 mồ côi (đã đo).",
+      "open_questions": [],
+      "child_table": "dim_nation",
+      "child_columns": [
+        "n_regionkey"
+      ],
+      "parent_table": "dim_region",
+      "parent_columns": [
+        "r_regionkey"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "0 mồ côi (đã đo).",
+      "open_questions": [],
+      "child_table": "dim_partsupp",
+      "child_columns": [
+        "ps_partkey"
+      ],
+      "parent_table": "dim_part",
+      "parent_columns": [
+        "p_partkey"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "0 mồ côi (đã đo).",
+      "open_questions": [],
+      "child_table": "dim_partsupp",
+      "child_columns": [
+        "ps_suppkey"
+      ],
+      "parent_table": "dim_supplier",
+      "parent_columns": [
+        "s_suppkey"
+      ],
+      "cardinality": "many_to_one"
+    }
+  ],
+  "metrics": [
+    {
+      "rationale": "Định nghĩa của truy vấn TPC-H (nguồn thứ cấp trích đặc tả Rev 2.17.1); xác nhận một phần.",
+      "open_questions": [],
+      "name": "revenue_after_discount",
+      "definition": "Doanh thu sau chiết khấu",
+      "expression": "sum(l_extendedprice * (1 - l_discount))",
+      "fact_table": "fact_lineitem"
+    },
+    {
+      "rationale": "Biểu thức sum_charge của truy vấn Q1 (nguồn thứ cấp).",
+      "open_questions": [],
+      "name": "revenue_after_tax",
+      "definition": "Doanh thu sau chiết khấu và thuế",
+      "expression": "sum(l_extendedprice * (1 - l_discount) * (1 + l_tax))",
+      "fact_table": "fact_lineitem"
+    },
+    {
+      "rationale": "Đếm số lượng trên dòng hàng.",
+      "open_questions": [],
+      "name": "total_quantity",
+      "definition": "Tổng số lượng bán",
+      "expression": "sum(l_quantity)",
+      "fact_table": "fact_lineitem"
+    },
+    {
+      "rationale": "Đếm đơn; một đơn một dòng ở bảng fact_order.",
+      "open_questions": [],
+      "name": "order_count",
+      "definition": "Số đơn",
+      "expression": "count(*)",
+      "fact_table": "fact_order"
+    }
+  ],
+  "cleaning_rules": [],
+  "update_policy": {
+    "rationale": "Bản đầu chỉ hỗ trợ snapshot thay thế toàn bộ theo project guide mục 4 bước 3.",
+    "open_questions": [],
+    "mode": "snapshot_replace",
+    "required_files": [
+      "region.csv",
+      "nation.csv",
+      "supplier.csv",
+      "customer.csv",
+      "part.csv",
+      "partsupp.csv",
+      "orders.csv",
+      "lineitem.csv"
+    ]
+  },
+  "dashboard": {
+    "rationale": "Dashboard kiểm chứng tương đương rewrite, không phải dashboard sản phẩm.",
+    "open_questions": [],
+    "metrics": [
+      "revenue_after_discount",
+      "order_count",
+      "total_quantity"
+    ],
+    "dimensions": [
+      "o_orderstatus",
+      "r_name",
+      "o_orderdate"
+    ],
+    "filters": [
+      "o_orderstatus",
+      "r_name"
+    ],
+    "cards": [
+      {
+        "key": "kpi_revenue",
+        "title": "Doanh thu sau chiết khấu",
+        "type": "kpi",
+        "metric": "revenue_after_discount",
+        "dimension": null
+      },
+      {
+        "key": "bar_revenue_by_region",
+        "title": "Doanh thu theo vùng",
+        "type": "bar",
+        "metric": "revenue_after_discount",
+        "dimension": "r_name"
+      },
+      {
+        "key": "bar_orders_by_status",
+        "title": "Số đơn theo trạng thái",
+        "type": "bar",
+        "metric": "order_count",
+        "dimension": "o_orderstatus"
+      },
+      {
+        "key": "line_revenue_by_date",
+        "title": "Doanh thu theo ngày đặt",
+        "type": "line",
+        "metric": "revenue_after_discount",
+        "dimension": "o_orderdate"
+      }
+    ]
+  },
+  "constraints": [
+    {
+      "layer": "mart",
+      "model": "fact_lineitem",
+      "columns": [
+        "l_orderkey",
+        "l_linenumber"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": "Duy nhất 100% (sf = 1)."
+    },
+    {
+      "layer": "mart",
+      "model": "fact_lineitem",
+      "columns": [
+        "l_orderkey"
+      ],
+      "kind": "relationship",
+      "params": {
+        "to_model": "dim_order",
+        "to_columns": [
+          "o_orderkey"
+        ]
+      },
+      "evidence": "0 mồ côi (đã đo)."
+    },
+    {
+      "layer": "mart",
+      "model": "dim_order",
+      "columns": [
+        "o_orderkey"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": "Duy nhất 100%."
+    },
+    {
+      "layer": "mart",
+      "model": "dim_customer",
+      "columns": [
+        "c_custkey"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": "Duy nhất 100%."
+    },
+    {
+      "layer": "mart",
+      "model": "dim_partsupp",
+      "columns": [
+        "ps_partkey",
+        "ps_suppkey"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": "Duy nhất 100%."
+    },
+    {
+      "layer": "mart",
+      "model": "dim_order",
+      "columns": [
+        "o_orderkey"
+      ],
+      "kind": "not_null",
+      "params": {},
+      "evidence": null
+    },
+    {
+      "layer": "mart",
+      "model": "fact_lineitem",
+      "columns": [
+        "l_orderkey",
+        "l_partkey",
+        "l_suppkey"
+      ],
+      "kind": "not_null",
+      "params": {},
+      "evidence": null
+    },
+    {
+      "layer": "mart",
+      "model": "dim_order",
+      "columns": [
+        "o_orderstatus"
+      ],
+      "kind": "accepted_values",
+      "params": {
+        "values": [
+          "F",
+          "O",
+          "P"
+        ]
+      },
+      "evidence": null
+    },
+    {
+      "layer": "mart",
+      "model": "fact_lineitem",
+      "columns": [],
+      "kind": "expression",
+      "params": {
+        "expression": "l_extendedprice >= 0"
+      },
+      "evidence": null
+    }
+  ],
+  "assumptions": []
+}
