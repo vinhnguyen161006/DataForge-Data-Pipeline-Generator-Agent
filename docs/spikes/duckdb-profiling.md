@@ -19,11 +19,11 @@ E2 có query mẫu và EXPLAIN ANALYZE ở mục 8. E3 đã thu JSON profile và
 
 | Module | Hợp đồng hiện có | Liên hệ với spike |
 |---|---|---|
-| [worker/runner.py](../../backend/worker/runner.py) | `ModelMetrics` có `seconds`, `rows_scanned`, `peak_memory_bytes`; `run_dbt_build()` dự kiến thu timing từ dbt và tài nguyên từ DuckDB | Xác định nguồn, đơn vị và phạm vi số đo trước khi tích hợp vào worker |
+| [worker/build_runner.py](../../backend/worker/build_runner.py) | `ModelMetrics` có `seconds`, `rows_scanned`, `peak_memory_bytes`; `run_dbt_build()` dự kiến thu timing từ dbt và tài nguyên từ DuckDB | Xác định nguồn, đơn vị và phạm vi số đo trước khi tích hợp vào worker |
 | [compare/benchmark.py](../../backend/app/compare/benchmark.py) | `TimingSamples`, `measure()`, `is_faster()` dự kiến dùng các mẫu thời gian, median và độ nhiễu | E4 cung cấp thí nghiệm đo lặp làm cơ sở triển khai benchmark |
 | [agents/optimizer.py](../../backend/app/agents/optimizer.py) | `ModelPerf` nhận SQL, median thời gian, số dòng quét và plan; `propose_rewrites()` đề xuất rewrite | Cung cấp thông tin hiệu năng cho agent; việc phán xét thuộc `optimizer/judge.py` |
 
-Các hàm nghiệp vụ nêu trên vẫn là stub tại thời điểm rà báo cáo. Chưa có tích hợp số đo của spike vào worker, benchmark hoặc optimizer. Hai trường tài nguyên trong `ModelMetrics` cho phép `None`, phù hợp với trường hợp chưa thu được metric.
+Tại thời điểm rà báo cáo (10/2026), các hàm nghiệp vụ nêu trên còn là stub. Đến 30/12/2026 số đo đã được tích hợp: worker thu số đo ở `backend/worker/build_runner.py`, `compare/benchmark.py` tính median và độ nhiễu, `optimizer/judge.py` quyết định giữ hay loại. Hai trường tài nguyên trong `ModelMetrics` cho phép `None`, phù hợp với trường hợp chưa thu được metric.
 
 ## 3. Nguồn bằng chứng
 
