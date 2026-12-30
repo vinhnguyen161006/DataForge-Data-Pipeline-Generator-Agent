@@ -22,7 +22,7 @@ from worker.sandbox import Limits, run_sandboxed
 if TYPE_CHECKING:
     from threading import Event
 
-    from app.jobs.reports import ExecutionReportData
+    from worker.build_protocol import SandboxJob
 
 DEFAULT_MAX_INPUT_BYTES = 2 * 1024 * 1024 * 1024
 
@@ -33,7 +33,7 @@ class ProfileExecutionError(RuntimeError):
         super().__init__(f"Profile execution failed: {code}")
 
 
-def _create_profile_workspace(storage: Storage, job: PreparedProfileJob) -> Path:
+def create_workspace(storage: Storage, job: PreparedProfileJob | SandboxJob) -> Path:
     identity = job.identity
     workspace = (
         storage.workspace_dir(identity.project_id, identity.run_id, identity.job_id).absolute()
@@ -47,8 +47,11 @@ def _create_profile_workspace(storage: Storage, job: PreparedProfileJob) -> Path
     return workspace
 
 
-def _stage_profile_inputs(
-    storage: Storage, job: PreparedProfileJob, workspace: Path, stop_event: Event | None
+def stage_inputs(
+    storage: Storage,
+    job: PreparedProfileJob | SandboxJob,
+    workspace: Path,
+    stop_event: Event | None,
 ) -> None:
     target = workspace / "input"
     target.mkdir(mode=0o700)
@@ -76,11 +79,6 @@ def _stage_profile_inputs(
             raise ProfileExecutionError("source_changed")
 
 
-def prepare_workspace(code_dir: Path, raw_dir: Path, workspace: Path) -> None:
-    """TODO: copy the code version into a fresh workspace and link raw CSVs read-only."""
-    raise NotImplementedError
-
-
 def run_profile(
     job: PreparedProfileJob,
     limits: Limits,
@@ -105,8 +103,8 @@ def run_profile(
     ):
         raise ProfileExecutionError("input_too_large")
     verify_snapshot(storage, job.manifest, job.payload.manifest_sha256)
-    workspace = _create_profile_workspace(storage, job)
-    _stage_profile_inputs(storage, job, workspace, stop_event)
+    workspace = create_workspace(storage, job)
+    stage_inputs(storage, job, workspace, stop_event)
     request = ProfileChildRequest(job=job, duckdb_limits=duckdb_limits or DuckDBLimits())
     encoded = request.model_dump_json().encode()
     if len(encoded) > MAX_PROTOCOL_BYTES:
@@ -152,22 +150,3 @@ def run_profile(
     with (workspace / "profile.json").open("x", encoding="utf-8") as stream:
         stream.write(profile.model_dump_json())
     return profile.model_dump(mode="json")
-
-
-def run_dbt_build(payload: dict[str, Any], limits: Limits) -> ExecutionReportData:
-    """TODO: job kind "dbt_build": dbt compile + build in the sandbox, then collect metrics.
-
-    Read target/run_results.json for status/timing and DuckDB profiling output
-    for rows scanned and peak memory per model (FR-11).
-    """
-    raise NotImplementedError
-
-
-def run_rewrite_benchmark(payload: dict[str, Any], limits: Limits) -> dict[str, Any]:
-    """TODO: job kind "rewrite_benchmark": execute original and candidate SQL on the same
-    DuckDB file.
-
-    Return equivalence (compare/multiset) and timing samples (compare/benchmark);
-    the API process turns them into a judgement.
-    """
-    raise NotImplementedError
