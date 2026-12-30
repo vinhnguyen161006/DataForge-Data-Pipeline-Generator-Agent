@@ -7,18 +7,23 @@ import errno
 import logging
 import threading
 from contextlib import suppress
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.jobs import queue
 from app.services.batches import BatchError
+from worker.build_preparation import BENCHMARK_KIND, BUILD_KIND, prepare_sandbox_job
+from worker.build_runner import BuildExecutionError, run_dbt_build, run_rewrite_benchmark
 from worker.duckdb_runtime import DuckDBLimits
 from worker.profile_preparation import prepare_profile_job
 from worker.runner import ProfileExecutionError, run_profile
 from worker.sandbox import Limits
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
     from app.core.config import WorkerSettings
@@ -38,8 +43,16 @@ async def wait_for_stop(stop: asyncio.Event, seconds: float) -> bool:
     return True
 
 
+class UnsupportedJobError(ValueError):
+    """The sandbox queue holds a job kind this worker does not know."""
+
+
 def failure_policy(exc: Exception) -> tuple[str, bool]:
     """Expose bounded error codes and retry only known temporary failures."""
+    if isinstance(exc, UnsupportedJobError):
+        return "unsupported_job_kind", False
+    if isinstance(exc, BuildExecutionError):
+        return f"build_{exc.code}", False
     if isinstance(exc, ProfileExecutionError):
         return f"profile_{exc.code}", False
     if isinstance(exc, BatchError):
@@ -85,18 +98,28 @@ class OwnedAttempt:
                 self.heartbeat_ready.set()
             await wait_for_stop(self.heartbeat_stop, self.settings.heartbeat_interval_seconds)
 
+    async def _prepare(self) -> Callable[..., dict[str, Any]]:
+        """Bind the runner of this job kind to inputs read under live ownership."""
+        owned: dict[str, Any] = {
+            "job_id": self.job.id,
+            "worker_id": self.settings.worker_id,
+            "attempt": self.job.attempts,
+        }
+        async with self.factory() as session:
+            if self.job.kind == "profile":
+                return partial(
+                    run_profile, await prepare_profile_job(session, self.storage, **owned)
+                )
+            runner = {BUILD_KIND: run_dbt_build, BENCHMARK_KIND: run_rewrite_benchmark}.get(
+                self.job.kind
+            )
+            if runner is None:
+                raise UnsupportedJobError(self.job.kind)
+            return partial(runner, await prepare_sandbox_job(session, self.storage, **owned))
+
     async def run(self) -> dict[str, Any]:
         await self.heartbeat_ready.wait()
-        if self.job.kind != "profile":
-            raise ValueError("Unsupported sandbox job kind")
-        async with self.factory() as session:
-            prepared = await prepare_profile_job(
-                session,
-                self.storage,
-                job_id=self.job.id,
-                worker_id=self.settings.worker_id,
-                attempt=self.job.attempts,
-            )
+        execute = await self._prepare()
         limits = Limits(
             timeout_seconds=self.settings.run_timeout_seconds,
             memory_mb=self.settings.run_memory_mb,
@@ -111,8 +134,7 @@ class OwnedAttempt:
         )
         self.runner_task = asyncio.create_task(
             asyncio.to_thread(
-                run_profile,
-                prepared,
+                execute,
                 limits,
                 storage=self.storage,
                 duckdb_limits=duckdb_limits,
@@ -216,8 +238,6 @@ async def execute_job(
             raise
         except Exception as exc:
             error, retryable = failure_policy(exc)
-            if job.kind != "profile":
-                error = "unsupported_job_kind"
             await attempt.finish(heartbeat, error=error, retryable=retryable)
             logger.warning("Sandbox job failed", extra={**fields, "error_code": error})
         else:
