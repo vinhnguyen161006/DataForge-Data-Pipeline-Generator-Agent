@@ -62,6 +62,7 @@ if TYPE_CHECKING:
 
     from app.agents.llm import StructuredLLM
     from app.agents.schemas import DataDesign, ModelerOutput
+    from app.core.config import ApiSettings
     from app.graph.builder import PipelineGraph
 
 
@@ -530,7 +531,11 @@ class RecoveryScenario:
         return small_graph(saver, self.codegen_runs)
 
     def context(
-        self, factory: async_sessionmaker[AsyncSession], llm: StructuredLLM
+        self,
+        factory: async_sessionmaker[AsyncSession],
+        llm: StructuredLLM,
+        settings: ApiSettings,
+        *_: object,
     ) -> GraphContext:
         self.current_lifetime().context_count += 1
         return GraphContext(
