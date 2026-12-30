@@ -2,98 +2,91 @@ from typing import Any
 
 import yaml
 
-from app.agents.schemas import Constraint, DataDesign
+from app.agents.schemas import CleaningRule, Constraint, DataDesign
+
+LAYERS = ("silver", "mart")
 
 
-def column_test(constraint: Constraint) -> Any:
-    """Map a single-column constraint to a dbt data_test entry with optional arguments."""
-    test_name: str = constraint.kind
-    if test_name == "relationship":
-        test_name = "relationships"
-
-    if not constraint.params:
-        return test_name
-
-    return {test_name: constraint.params.copy()}
+def silver_model_name(table: str) -> str:
+    return table if table.startswith("silver_") else f"silver_{table}"
 
 
-def model_test(constraint: Constraint) -> Any:
-    """Map composite-unique or expression constraints to dataforge generic tests."""
-    test_name = f"dataforge_{constraint.kind}"
-    params = constraint.params.copy()
+def model_name(constraint: Constraint) -> str:
+    return silver_model_name(constraint.model) if constraint.layer == "silver" else constraint.model
 
-    if len(constraint.columns) > 1 and constraint.kind != "expression":
-        params["columns"] = constraint.columns
-    elif constraint.columns:
-        params["column_name"] = constraint.columns[0]
 
-    return {test_name: params}
+def _entry(name: str, severity: str | None, **arguments: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {"arguments": arguments} if arguments else {}
+    if severity is not None:
+        body["config"] = {"severity": severity}
+    return {name: body}
+
+
+def constraint_tests(constraint: Constraint) -> list[dict[str, Any]]:
+    """Map one approved constraint to model-level dataforge tests.
+
+    Silver tests warn because silver quarantines bad rows; mart tests must pass.
+    """
+    severity = "warn" if constraint.layer == "silver" else None
+    columns, params = constraint.columns, constraint.params
+    match constraint.kind:
+        case "not_null":
+            return [_entry("dataforge_not_null", severity, columns=columns)]
+        case "unique":
+            return [_entry("dataforge_unique_combination", severity, columns=columns)]
+        case "accepted_values":
+            return [
+                _entry(
+                    "dataforge_accepted_values",
+                    severity,
+                    column=columns[0],
+                    accepted=params["values"],
+                )
+            ]
+        case "relationship":
+            return [
+                _entry(
+                    "dataforge_relationship",
+                    severity,
+                    columns=columns,
+                    to=f"ref('{params['to_model']}')",
+                    to_columns=params["to_columns"],
+                )
+            ]
+        case "expression":
+            return [
+                _entry("dataforge_expression_is_true", severity, expression=params["expression"])
+            ]
+
+
+def fail_rule_test(rule: CleaningRule) -> dict[str, Any]:
+    """An approved fail_pipeline rule stops the build when any row violates it."""
+    return _entry("dataforge_no_rows_match", None, condition=rule.condition)
 
 
 def schema_yml(design: DataDesign) -> dict[str, str]:
-    """Return schema configurations mapped by file path built ONLY from approved constraints."""
-    layers_data: dict[str, dict[str, Any]] = {"silver": {"models": {}}, "mart": {"models": {}}}
-
+    """Render schema files ONLY from constraints and fail rules approved at gate 1 (FR-08)."""
+    layers: dict[str, dict[str, list[dict[str, Any]]]] = {layer: {} for layer in LAYERS}
     for constraint in design.constraints:
-        layer = constraint.layer
-        model_name = constraint.model
-
-        if model_name not in layers_data[layer]["models"]:
-            layers_data[layer]["models"][model_name] = {
-                "name": model_name,
-                "columns": {},
-                "tests": [],
-            }
-
-        is_single = len(constraint.columns) == 1 and constraint.kind in [
-            "not_null",
-            "unique",
-            "accepted_values",
-            "relationship",
-        ]
-
-        test_entry = column_test(constraint) if is_single else model_test(constraint)
-
-        if layer == "silver":
-            if isinstance(test_entry, str):
-                test_entry = {test_entry: {"config": {"severity": "warn"}}}
-            else:
-                key = next(iter(test_entry.keys()))
-                if "config" not in test_entry[key]:
-                    test_entry[key]["config"] = {}
-                test_entry[key]["config"]["severity"] = "warn"
-
-        if is_single:
-            col_name = constraint.columns[0]
-            if col_name not in layers_data[layer]["models"][model_name]["columns"]:
-                layers_data[layer]["models"][model_name]["columns"][col_name] = {
-                    "name": col_name,
-                    "tests": [],
-                }
-            layers_data[layer]["models"][model_name]["columns"][col_name]["tests"].append(
-                test_entry
-            )
-        else:
-            layers_data[layer]["models"][model_name]["tests"].append(test_entry)
-
-    result_files = {}
-    for layer_name, data in layers_data.items():
-        models_list = []
-        for model_name, model_data in data["models"].items():
-            final_model = {"name": model_name}
-            cols_list = list(model_data["columns"].values())
-
-            if cols_list:
-                final_model["columns"] = cols_list
-            if model_data["tests"]:
-                final_model["tests"] = model_data["tests"]
-
-            models_list.append(final_model)
-
-        if models_list:
-            output_data = {"version": 2, "models": models_list}
-            result_files[f"models/{layer_name}/_schema.yml"] = yaml.dump(
-                output_data, sort_keys=False, allow_unicode=True
-            )
-
-    return result_files
+        tests = layers[constraint.layer].setdefault(model_name(constraint), [])
+        tests += [test for test in constraint_tests(constraint) if test not in tests]
+    marts = design.mart_tables()
+    for rule in design.cleaning_rules:
+        if rule.action == "fail_pipeline":
+            mart = rule.table in marts
+            name = rule.table if mart else silver_model_name(rule.table)
+            tests = layers["mart" if mart else "silver"].setdefault(name, [])
+            tests.append(fail_rule_test(rule))
+    return {
+        f"models/{layer}/_schema.yml": yaml.safe_dump(
+            {
+                "version": 2,
+                "models": [
+                    {"name": name, "data_tests": tests} for name, tests in sorted(models.items())
+                ],
+            },
+            sort_keys=False,
+        )
+        for layer, models in layers.items()
+        if models
+    }
