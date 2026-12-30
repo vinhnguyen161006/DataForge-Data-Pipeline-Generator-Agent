@@ -1,0 +1,66 @@
+[
+  {
+    "example_id": "clinic-silver-visits",
+    "source": "DataForge team, written for this project",
+    "dataset": "clinic",
+    "task_id": "visit_volume",
+    "description": "Silver model that types clinic visits, trims codes, turns empty text into NULL and keeps only rows with a visit id",
+    "model_sql": "{{ config(materialized='table') }}\n\nSELECT\n    TRIM(visit_code) AS visit_code,\n    NULLIF(TRIM(patient_code), '') AS patient_code,\n    TRY_CAST(visit_date AS DATE) AS visit_date,\n    TRY_CAST(fee AS DECIMAL(12, 2)) AS fee\nFROM {{ ref('bronze_visits') }}\nWHERE NULLIF(TRIM(visit_code), '') IS NOT NULL\n    AND TRY_CAST(visit_date AS DATE) IS NOT NULL\n"
+  },
+  {
+    "example_id": "clinic-quarantine-visits",
+    "source": "DataForge team, written for this project",
+    "dataset": "clinic",
+    "task_id": "visit_volume",
+    "description": "Quarantine model that keeps every rejected source row together with the reason it was rejected",
+    "model_sql": "{{ config(materialized='table') }}\n\nSELECT\n    source.*,\n    CASE\n        WHEN NULLIF(TRIM(source.visit_code), '') IS NULL THEN 'missing visit_code'\n        ELSE 'invalid visit_date'\n    END AS reason\nFROM {{ ref('bronze_visits') }} AS source\nWHERE NULLIF(TRIM(source.visit_code), '') IS NULL\n    OR TRY_CAST(source.visit_date AS DATE) IS NULL\n"
+  },
+  {
+    "example_id": "bikes-silver-dedup",
+    "source": "DataForge team, written for this project",
+    "dataset": "bikeshare",
+    "task_id": "ride_counts",
+    "description": "Silver model that removes duplicated business keys and keeps the row that appears last in the source file",
+    "model_sql": "{{ config(materialized='table') }}\n\nSELECT ride_id, station_id, started_at, minutes\nFROM (\n    SELECT\n        ride_id,\n        station_id,\n        TRY_CAST(started_at AS TIMESTAMP) AS started_at,\n        TRY_CAST(minutes AS INTEGER) AS minutes,\n        ROW_NUMBER() OVER (PARTITION BY ride_id ORDER BY _row_number DESC) AS position\n    FROM {{ ref('bronze_rides') }}\n) AS ranked\nWHERE position = 1\n"
+  },
+  {
+    "example_id": "bikes-fact-daily",
+    "source": "DataForge team, written for this project",
+    "dataset": "bikeshare",
+    "task_id": "ride_counts",
+    "description": "Fact table with one row per station and day, aggregating rides and minutes before any join",
+    "model_sql": "{{ config(materialized='table') }}\n\nSELECT\n    station_id,\n    CAST(started_at AS DATE) AS ride_date,\n    COUNT(*) AS rides,\n    SUM(minutes) AS minutes\nFROM {{ ref('silver_rides') }}\nGROUP BY station_id, CAST(started_at AS DATE)\n"
+  },
+  {
+    "example_id": "library-fact-loans",
+    "source": "DataForge team, written for this project",
+    "dataset": "library",
+    "task_id": "loan_analysis",
+    "description": "Fact table with one row per loan, days late computed from due and return dates, open loans kept as NULL",
+    "model_sql": "{{ config(materialized='table') }}\n\nSELECT\n    loan_id,\n    member_id,\n    book_id,\n    loaned_on,\n    returned_on,\n    CASE\n        WHEN returned_on IS NULL THEN NULL\n        ELSE GREATEST(DATE_DIFF('day', due_on, returned_on), 0)\n    END AS days_late\nFROM {{ ref('silver_loans') }}\n"
+  },
+  {
+    "example_id": "library-dim-members",
+    "source": "DataForge team, written for this project",
+    "dataset": "library",
+    "task_id": "loan_analysis",
+    "description": "Dimension with one row per member, joined to its first registration without multiplying rows",
+    "model_sql": "{{ config(materialized='table') }}\n\nSELECT\n    member.member_id,\n    member.city,\n    first_card.registered_on\nFROM {{ ref('silver_members') }} AS member\nLEFT JOIN (\n    SELECT member_id, MIN(registered_on) AS registered_on\n    FROM {{ ref('silver_registrations') }}\n    GROUP BY member_id\n) AS first_card ON first_card.member_id = member.member_id\n"
+  },
+  {
+    "example_id": "energy-fact-net",
+    "source": "DataForge team, written for this project",
+    "dataset": "energy",
+    "task_id": "net_consumption",
+    "description": "Fact table with one row per meter and month combining two sources with different grains by aggregating each one first",
+    "model_sql": "{{ config(materialized='table') }}\n\nSELECT\n    COALESCE(used.meter_id, returned.meter_id) AS meter_id,\n    COALESCE(used.month, returned.month) AS month,\n    COALESCE(used.kwh, 0) - COALESCE(returned.kwh, 0) AS net_kwh\nFROM (\n    SELECT meter_id, DATE_TRUNC('month', read_at) AS month, SUM(kwh) AS kwh\n    FROM {{ ref('silver_consumption') }}\n    GROUP BY 1, 2\n) AS used\nFULL JOIN (\n    SELECT meter_id, DATE_TRUNC('month', read_at) AS month, SUM(kwh) AS kwh\n    FROM {{ ref('silver_feed_in') }}\n    GROUP BY 1, 2\n) AS returned ON returned.meter_id = used.meter_id AND returned.month = used.month\n"
+  },
+  {
+    "example_id": "energy-dim-default",
+    "source": "DataForge team, written for this project",
+    "dataset": "energy",
+    "task_id": "net_consumption",
+    "description": "Dimension that replaces a missing category with an approved default value and normalises letter case",
+    "model_sql": "{{ config(materialized='table') }}\n\nSELECT\n    meter_id,\n    COALESCE(NULLIF(LOWER(TRIM(tariff)), ''), 'unknown') AS tariff,\n    region\nFROM {{ ref('silver_meters') }}\n"
+  }
+]
