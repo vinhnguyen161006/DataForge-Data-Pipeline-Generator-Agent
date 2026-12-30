@@ -1,0 +1,7 @@
+extend = "../backend/pyproject.toml"
+src = [".", "../backend"]
+extend-exclude = ["golden"]
+
+[lint.per-file-ignores]
+"tasks.py" = ["S608"]
+"metrics.py" = ["S608"]

@@ -1,0 +1,705 @@
+{
+  "facts": [
+    {
+      "rationale": "Yêu cầu hỏi trực tiếp số lượt học và tỉ lệ rút học.",
+      "open_questions": [],
+      "name": "fact_enrollment",
+      "grain": "Một lượt học của một sinh viên trong một module-presentation",
+      "source_tables": [
+        "studentInfo",
+        "studentRegistration"
+      ],
+      "measures": [
+        "num_of_prev_attempts",
+        "studied_credits"
+      ],
+      "dimension_keys": [
+        "code_module",
+        "code_presentation"
+      ]
+    },
+    {
+      "rationale": "Lượt nộp là sự kiện riêng; grain này khớp khóa (id_assessment, id_student) duy nhất 100% đã đo (173.912 dòng).",
+      "open_questions": [],
+      "name": "fact_assessment_submission",
+      "grain": "Một lần nộp bài của một sinh viên cho một bài đánh giá trong một module-presentation",
+      "source_tables": [
+        "studentAssessment",
+        "assessments"
+      ],
+      "measures": [
+        "score",
+        "is_banked"
+      ],
+      "dimension_keys": [
+        "dim_enrollment",
+        "dim_assessment"
+      ]
+    },
+    {
+      "rationale": "Mô tả chính thức ghi sum_click là số lần tương tác trong ngày; grain này là cách đọc của mô tả, nhưng dữ liệu có 1.614.505 nhóm trùng khóa.",
+      "open_questions": [],
+      "name": "fact_vle_daily",
+      "grain": "Tổng click của một enrollment trên một học liệu trong một ngày tương đối (đã cộng dồn các dòng cùng khóa, nếu được duyệt)",
+      "source_tables": [
+        "studentVle"
+      ],
+      "measures": [
+        "sum_click"
+      ],
+      "dimension_keys": [
+        "dim_enrollment",
+        "dim_vle_site"
+      ]
+    }
+  ],
+  "dimensions": [
+    {
+      "rationale": "Một module-presentation là đơn vị của mọi bảng nguồn; 22 dòng, khóa duy nhất 100%.",
+      "open_questions": [],
+      "name": "dim_course",
+      "business_key": [
+        "code_module",
+        "code_presentation"
+      ],
+      "source_table": "courses",
+      "attributes": [
+        "module_presentation_length"
+      ]
+    },
+    {
+      "rationale": "Bài đánh giá có khóa riêng duy nhất 100% (206 dòng).",
+      "open_questions": [],
+      "name": "dim_assessment",
+      "business_key": [
+        "id_assessment"
+      ],
+      "source_table": "assessments",
+      "attributes": [
+        "code_module",
+        "code_presentation",
+        "assessment_type",
+        "date",
+        "weight"
+      ]
+    },
+    {
+      "rationale": "Học liệu có khóa duy nhất toàn cục (6.364 dòng); week_from và week_to thiếu cùng lúc ở 5.243 dòng.",
+      "open_questions": [],
+      "name": "dim_vle_site",
+      "business_key": [
+        "id_site"
+      ],
+      "source_table": "vle",
+      "attributes": [
+        "code_module",
+        "code_presentation",
+        "activity_type",
+        "week_from",
+        "week_to"
+      ]
+    },
+    {
+      "rationale": "Một lượt học là đơn vị đếm chính; gộp studentRegistration vì quan hệ 1-1 đã đo (32.593 dòng). Không tạo dim_student vì age_band thay đổi ở 72 sinh viên.",
+      "open_questions": [],
+      "name": "dim_enrollment",
+      "business_key": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "source_table": "studentInfo",
+      "attributes": [
+        "gender",
+        "region",
+        "highest_education",
+        "imd_band",
+        "age_band",
+        "num_of_prev_attempts",
+        "studied_credits",
+        "disability",
+        "final_result",
+        "date_registration",
+        "date_unregistration",
+        "has_unregistered"
+      ]
+    }
+  ],
+  "keys": [
+    {
+      "rationale": "Khóa ghép duy nhất 100% trên 22 dòng.",
+      "open_questions": [],
+      "table": "dim_course",
+      "columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "kind": "composite"
+    },
+    {
+      "rationale": "Duy nhất 100% trên 206 dòng.",
+      "open_questions": [],
+      "table": "dim_assessment",
+      "columns": [
+        "id_assessment"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100% và toàn cục trên 6.364 dòng.",
+      "open_questions": [],
+      "table": "dim_vle_site",
+      "columns": [
+        "id_site"
+      ],
+      "kind": "primary"
+    },
+    {
+      "rationale": "Duy nhất 100% trên 32.593 dòng; id_student riêng không duy nhất (28.785 giá trị).",
+      "open_questions": [],
+      "table": "dim_enrollment",
+      "columns": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "kind": "composite"
+    },
+    {
+      "rationale": "Duy nhất 100% trên 173.912 dòng đã đo.",
+      "open_questions": [],
+      "table": "fact_assessment_submission",
+      "columns": [
+        "id_assessment",
+        "id_student"
+      ],
+      "kind": "composite"
+    },
+    {
+      "rationale": "KHÔNG duy nhất trên dữ liệu gốc (79,39%); chỉ là khóa tự nhiên ứng viên.",
+      "open_questions": [],
+      "table": "fact_vle_daily",
+      "columns": [
+        "code_module",
+        "code_presentation",
+        "id_student",
+        "id_site",
+        "date"
+      ],
+      "kind": "business"
+    },
+    {
+      "rationale": "Mã sinh viên là định danh theo mô tả nguồn nhưng không duy nhất trong bảng lượt học (28.785/32.593).",
+      "open_questions": [],
+      "table": "dim_enrollment",
+      "columns": [
+        "id_student"
+      ],
+      "kind": "business"
+    },
+    {
+      "rationale": "Yêu cầu hỏi trực tiếp số lượt học và tỉ lệ rút học.",
+      "open_questions": [],
+      "table": "fact_enrollment",
+      "columns": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "kind": "composite"
+    }
+  ],
+  "relationships": [
+    {
+      "rationale": "Bài đánh giá thuộc một module-presentation; 0 mồ côi đã đo.",
+      "open_questions": [],
+      "child_table": "dim_assessment",
+      "child_columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "parent_table": "dim_course",
+      "parent_columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "Học liệu thuộc một module-presentation; 0 mồ côi đã đo.",
+      "open_questions": [],
+      "child_table": "dim_vle_site",
+      "child_columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "parent_table": "dim_course",
+      "parent_columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "Lượt học thuộc một module-presentation; 0 mồ côi đã đo.",
+      "open_questions": [],
+      "child_table": "dim_enrollment",
+      "child_columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "parent_table": "dim_course",
+      "parent_columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "Mỗi lượt nộp thuộc một bài; 0 mồ côi đã đo (173.912 dòng).",
+      "open_questions": [],
+      "child_table": "fact_assessment_submission",
+      "child_columns": [
+        "id_assessment"
+      ],
+      "parent_table": "dim_assessment",
+      "parent_columns": [
+        "id_assessment"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "Mỗi click thuộc một lượt học; 0 mồ côi đã đo (10.655.280 dòng).",
+      "open_questions": [],
+      "child_table": "fact_vle_daily",
+      "child_columns": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "parent_table": "dim_enrollment",
+      "parent_columns": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "Mỗi click thuộc một học liệu; 0 mồ côi đã đo.",
+      "open_questions": [],
+      "child_table": "fact_vle_daily",
+      "child_columns": [
+        "id_site"
+      ],
+      "parent_table": "dim_vle_site",
+      "parent_columns": [
+        "id_site"
+      ],
+      "cardinality": "many_to_one"
+    },
+    {
+      "rationale": "Yêu cầu hỏi trực tiếp số lượt học và tỉ lệ rút học.",
+      "open_questions": [],
+      "child_table": "fact_enrollment",
+      "child_columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "parent_table": "dim_course",
+      "parent_columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "cardinality": "many_to_one"
+    }
+  ],
+  "metrics": [
+    {
+      "rationale": "Đếm lượt học (M01); trường fact_table trỏ tới dimension vì chỉ số này không có fact riêng.",
+      "open_questions": [],
+      "name": "enrollment_count",
+      "definition": "Số lượt học",
+      "expression": "count(*)",
+      "fact_table": "fact_enrollment"
+    },
+    {
+      "rationale": "M04; công thức theo kết quả cuối, không theo ngày hủy.",
+      "open_questions": [],
+      "name": "withdrawal_rate",
+      "definition": "Tỉ lệ rút học theo final_result = Withdrawn",
+      "expression": "count(*) filter (where final_result = 'Withdrawn') * 1.0 / count(*)",
+      "fact_table": "fact_enrollment"
+    },
+    {
+      "rationale": "M06; một trong hai cách tính tỉ lệ đạt.",
+      "open_questions": [],
+      "name": "pass_rate_all",
+      "definition": "Tỉ lệ đạt trên tất cả lượt học",
+      "expression": "count(*) filter (where final_result in ('Pass','Distinction')) * 1.0 / count(*)",
+      "fact_table": "fact_enrollment"
+    },
+    {
+      "rationale": "M12; bỏ điểm được chuyển từ lần học trước.",
+      "open_questions": [],
+      "name": "avg_score_excl_banked",
+      "definition": "Điểm trung bình, không tính điểm banked",
+      "expression": "avg(score) filter (where is_banked = 0 and score is not null)",
+      "fact_table": "fact_assessment_submission"
+    },
+    {
+      "rationale": "M10; đếm lượt nộp, không cộng dồn điểm.",
+      "open_questions": [],
+      "name": "submission_count",
+      "definition": "Số lượt nộp",
+      "expression": "count(*)",
+      "fact_table": "fact_assessment_submission"
+    },
+    {
+      "rationale": "M14; phụ thuộc quyết định cộng dồn.",
+      "open_questions": [],
+      "name": "total_clicks",
+      "definition": "Tổng click",
+      "expression": "sum(sum_click)",
+      "fact_table": "fact_vle_daily"
+    },
+    {
+      "rationale": "M17; đếm học liệu có click so với tổng học liệu.",
+      "open_questions": [],
+      "name": "unused_site_rate",
+      "definition": "Tỉ lệ học liệu không có click",
+      "expression": "1.0 - count(distinct id_site) * 1.0 / (select count(*) from dim_vle_site)",
+      "fact_table": "fact_vle_daily"
+    }
+  ],
+  "cleaning_rules": [
+    {
+      "rationale": "Khóa rỗng không được vào mart; đo được 0 dòng trên bộ gốc (R11).",
+      "open_questions": [],
+      "table": "dim_enrollment",
+      "columns": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "condition": "code_module is null or code_presentation is null or id_student is null",
+      "action": "quarantine",
+      "default_value": null
+    },
+    {
+      "rationale": "Khóa lượt nộp rỗng không được vào mart; đo được 0 dòng (R11).",
+      "open_questions": [],
+      "table": "fact_assessment_submission",
+      "columns": [
+        "id_assessment",
+        "id_student"
+      ],
+      "condition": "id_assessment is null or id_student is null",
+      "action": "quarantine",
+      "default_value": null
+    },
+    {
+      "rationale": "Điểm ngoài [0,100] không hợp lệ; đo được 0 dòng (R05).",
+      "open_questions": [],
+      "table": "fact_assessment_submission",
+      "columns": [
+        "score"
+      ],
+      "condition": "score < 0 or score > 100",
+      "action": "quarantine",
+      "default_value": null
+    },
+    {
+      "rationale": "Click không dương không hợp lệ; đo được 0 dòng (R06).",
+      "open_questions": [],
+      "table": "fact_vle_daily",
+      "columns": [
+        "sum_click"
+      ],
+      "condition": "sum_click < 1",
+      "action": "quarantine",
+      "default_value": null
+    },
+    {
+      "rationale": "Chuỗi rỗng là giá trị thiếu duy nhất trong bộ nguồn; đặt NULL, không điền giá trị (C01, C03).",
+      "open_questions": [],
+      "table": "dim_enrollment",
+      "columns": [
+        "imd_band"
+      ],
+      "condition": "imd_band = ''",
+      "action": "set_default",
+      "default_value": "Unknown"
+    },
+    {
+      "rationale": "Khoảng tuần không hợp lệ; đo được 0 dòng (R08).",
+      "open_questions": [],
+      "table": "dim_vle_site",
+      "columns": [
+        "week_from",
+        "week_to"
+      ],
+      "condition": "week_from > week_to",
+      "action": "quarantine",
+      "default_value": null
+    }
+  ],
+  "update_policy": {
+    "rationale": "Bản đầu chỉ hỗ trợ snapshot thay thế toàn bộ theo CLAUDE.md mục 4 bước 3.",
+    "open_questions": [],
+    "mode": "snapshot_replace",
+    "required_files": [
+      "courses.csv",
+      "assessments.csv",
+      "vle.csv",
+      "studentInfo.csv",
+      "studentRegistration.csv",
+      "studentAssessment.csv",
+      "studentVle.csv"
+    ]
+  },
+  "dashboard": {
+    "rationale": "Các card theo yêu cầu phân tích của đặc tả và các câu hỏi trong canonical_design.md.",
+    "open_questions": [],
+    "metrics": [
+      "enrollment_count",
+      "withdrawal_rate",
+      "pass_rate_all",
+      "avg_score_excl_banked",
+      "total_clicks"
+    ],
+    "dimensions": [
+      "code_module",
+      "code_presentation",
+      "gender",
+      "age_band",
+      "disability",
+      "assessment_type",
+      "date"
+    ],
+    "filters": [
+      "code_module",
+      "code_presentation",
+      "gender",
+      "age_band",
+      "disability"
+    ],
+    "cards": [
+      {
+        "key": "kpi_enrollment_count",
+        "title": "Số lượt học",
+        "type": "kpi",
+        "metric": "enrollment_count",
+        "dimension": null
+      },
+      {
+        "key": "kpi_withdrawal_rate",
+        "title": "Tỉ lệ rút học",
+        "type": "kpi",
+        "metric": "withdrawal_rate",
+        "dimension": null
+      },
+      {
+        "key": "kpi_total_clicks",
+        "title": "Tổng click",
+        "type": "kpi",
+        "metric": "total_clicks",
+        "dimension": null
+      },
+      {
+        "key": "bar_withdrawal_by_module",
+        "title": "Tỉ lệ rút học theo module-presentation",
+        "type": "bar",
+        "metric": "withdrawal_rate",
+        "dimension": "code_presentation"
+      },
+      {
+        "key": "bar_score_by_assessment_type",
+        "title": "Điểm trung bình theo loại bài",
+        "type": "bar",
+        "metric": "avg_score_excl_banked",
+        "dimension": "assessment_type"
+      },
+      {
+        "key": "line_clicks_by_day",
+        "title": "Click theo ngày tương đối",
+        "type": "line",
+        "metric": "total_clicks",
+        "dimension": "date"
+      }
+    ]
+  },
+  "constraints": [
+    {
+      "layer": "mart",
+      "model": "dim_enrollment",
+      "columns": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": "Duy nhất 100% trên 32.593 dòng đã đo."
+    },
+    {
+      "layer": "mart",
+      "model": "dim_course",
+      "columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": "22/22 duy nhất."
+    },
+    {
+      "layer": "mart",
+      "model": "dim_assessment",
+      "columns": [
+        "id_assessment"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": "206/206 duy nhất."
+    },
+    {
+      "layer": "mart",
+      "model": "fact_assessment_submission",
+      "columns": [
+        "id_assessment",
+        "id_student"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": "173.912/173.912 duy nhất."
+    },
+    {
+      "layer": "mart",
+      "model": "fact_assessment_submission",
+      "columns": [
+        "id_assessment"
+      ],
+      "kind": "relationship",
+      "params": {
+        "to_model": "dim_assessment",
+        "to_columns": [
+          "id_assessment"
+        ]
+      },
+      "evidence": "0 mồ côi đã đo."
+    },
+    {
+      "layer": "mart",
+      "model": "dim_enrollment",
+      "columns": [
+        "gender"
+      ],
+      "kind": "accepted_values",
+      "params": {
+        "values": [
+          "M",
+          "F"
+        ]
+      },
+      "evidence": "Đã đo: chỉ M và F."
+    },
+    {
+      "layer": "mart",
+      "model": "dim_enrollment",
+      "columns": [
+        "disability"
+      ],
+      "kind": "accepted_values",
+      "params": {
+        "values": [
+          "Y",
+          "N"
+        ]
+      },
+      "evidence": "Đã đo: chỉ Y và N."
+    },
+    {
+      "layer": "mart",
+      "model": "fact_assessment_submission",
+      "columns": [
+        "score"
+      ],
+      "kind": "expression",
+      "params": {
+        "expression": "score between 0 and 100"
+      },
+      "evidence": "Đã đo: 0 ngoài khoảng."
+    },
+    {
+      "layer": "mart",
+      "model": "fact_enrollment",
+      "columns": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "kind": "unique",
+      "params": {},
+      "evidence": null
+    },
+    {
+      "layer": "mart",
+      "model": "fact_enrollment",
+      "columns": [
+        "code_module",
+        "code_presentation",
+        "id_student"
+      ],
+      "kind": "not_null",
+      "params": {},
+      "evidence": null
+    },
+    {
+      "layer": "mart",
+      "model": "fact_enrollment",
+      "columns": [
+        "final_result"
+      ],
+      "kind": "accepted_values",
+      "params": {
+        "values": [
+          "Pass",
+          "Fail",
+          "Withdrawn",
+          "Distinction"
+        ]
+      },
+      "evidence": null
+    },
+    {
+      "layer": "mart",
+      "model": "fact_assessment_submission",
+      "columns": [
+        "id_assessment",
+        "id_student"
+      ],
+      "kind": "not_null",
+      "params": {},
+      "evidence": null
+    },
+    {
+      "layer": "mart",
+      "model": "fact_enrollment",
+      "columns": [
+        "code_module",
+        "code_presentation"
+      ],
+      "kind": "relationship",
+      "params": {
+        "to_model": "dim_course",
+        "to_columns": [
+          "code_module",
+          "code_presentation"
+        ]
+      },
+      "evidence": null
+    }
+  ],
+  "assumptions": []
+}
