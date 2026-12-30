@@ -63,7 +63,7 @@ def runtime(monkeypatch: pytest.MonkeyPatch) -> Runtime:
     monkeypatch.setattr(
         main,
         "make_graph_context",
-        lambda factory, llm, budget: GraphContext(sessionmaker=factory, propose_design=AsyncMock()),
+        lambda factory, *_: GraphContext(sessionmaker=factory, propose_design=AsyncMock()),
     )
     return Runtime(
         ApiSettings(
