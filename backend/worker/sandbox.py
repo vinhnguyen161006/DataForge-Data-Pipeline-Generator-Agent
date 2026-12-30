@@ -116,6 +116,8 @@ def build_env(workspace: Path, extra: dict[str, str] | None = None) -> dict[str,
         PYTHONNOUSERSITE="1",
         PYTHONDONTWRITEBYTECODE="1",
         PYTHONUNBUFFERED="1",
+        MALLOC_ARENA_MAX="2",
+        RAYON_NUM_THREADS="1",
     )
     return env
 
