@@ -14,7 +14,7 @@ dependencies = [
     "asyncpg==0.31.0",
     "psycopg[binary]==3.3.6",
     "langgraph==1.2.12",
-    "langgraph-checkpoint-postgres==3.1.2",
+    "langgraph-checkpoint-postgres==3.3.0",
     "google-genai==2.25.0",
     "duckdb==1.5.5",
     "dbt-core==1.12.5",
@@ -44,7 +44,7 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "../eval"]
 addopts = ["--strict-markers", "--strict-config"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -70,13 +70,22 @@ runtime-evaluated-base-classes = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S608"]
 "worker/sandbox.py" = ["S603"]
 "scripts/check_backend_recovery.py" = ["S603"]
 "worker/limit_exec.py" = ["S606"]
 "app/profiler/profile.py" = ["S608"]
 "app/codegen/bronze.py" = ["S608"]
+"app/compare/multiset.py" = ["S608"]
+"app/services/batches.py" = ["S608"]
+"app/publisher/postgres.py" = ["S608"]
+"app/metabase/cards.py" = ["S608"]
+"worker/build_child.py" = ["S608"]
+"worker/duckdb_metrics.py" = ["S608"]
 "scripts/spike_metabase.py" = ["S106"]
+"templates/export/**" = ["S603"]
+"tests/platform_driver.py" = ["S101", "S105", "S608"]
+"tests/integration/test_acceptance_pipeline.py" = ["S101", "S603", "S608"]
 "tests/fixtures/sandbox/container_probe.py" = ["S603"]
 "app/api/**" = ["TC001", "TC002", "TC003"]
 "app/api/schemas.py" = ["S105"]
@@ -91,5 +100,5 @@ warn_unreachable = true
 exclude = ["^migrations/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["asgi_lifespan.*", "duckdb.*", "qdrant_client.*", "yaml.*"]
+module = ["asgi_lifespan.*", "duckdb.*", "fault_injection", "metrics", "qdrant_client.*", "tasks", "yaml.*"]
 ignore_missing_imports = true
