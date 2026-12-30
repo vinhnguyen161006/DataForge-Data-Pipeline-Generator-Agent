@@ -106,6 +106,9 @@ class DataDesign(BaseModel):
     constraints: list[Constraint]
     assumptions: list[str] = Field(default_factory=list)
 
+    def mart_tables(self) -> set[str]:
+        return {fact.name for fact in self.facts} | {item.name for item in self.dimensions}
+
 
 class ClarificationQuestion(BaseModel):
     topic: Literal["grain", "metric", "key", "cleaning", "update", "dashboard", "other"]
