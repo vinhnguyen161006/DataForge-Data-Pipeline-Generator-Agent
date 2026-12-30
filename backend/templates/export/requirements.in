@@ -1,0 +1,6 @@
+dbt-core==1.12.5
+dbt-duckdb==1.11.0
+duckdb==1.5.5
+httpx==0.28.1
+psycopg[binary]==3.3.6
+pydantic==2.13.5
