@@ -26,3 +26,4 @@ Thumbs.db
 .idea/
 eval/golden/**/raw/
 eval/golden/**/*.zip
+eval/golden/**/expected/
