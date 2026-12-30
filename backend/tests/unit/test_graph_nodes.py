@@ -1,6 +1,7 @@
 import uuid
 from typing import Any
 
+import duckdb
 import pytest
 from langgraph.runtime import Runtime
 from langgraph.types import Interrupt, PregelTask, StateSnapshot
@@ -169,3 +170,49 @@ def test_run_view_of_a_finished_thread() -> None:
     done = run_view(snapshot(values={"dashboard_url": "http://mb"}, next_nodes=(), tasks=()))
     assert failed == (RunStatus.FAILED, None, None)
     assert done == (RunStatus.PUBLISHED, None, None)
+
+
+CELL_VALUE = "Jane O'Neil 555-1234"
+
+
+@pytest.mark.parametrize(
+    ("expression", "kept"),
+    [
+        ("CAST(s AS INTEGER)", ["Conversion Error", "to INT32 from source column s"]),
+        ("CAST(s AS DECIMAL(18,2))", ["Could not convert string", "to DECIMAL(18,2)"]),
+        ("CAST(s AS DATE)", ["Conversion Error", "invalid date field format"]),
+        ("strptime(s, '%Y-%m-%d')", ["Invalid Input Error", "Could not parse string"]),
+        ("error(s)", ["Invalid Input Error"]),
+        ("s.missing", ["Binder Error", "missing"]),
+        ("unknown_function(s)", ["Catalog Error", "unknown_function"]),
+    ],
+)
+def test_build_failure_hides_data_values_from_the_llm(expression: str, kept: list[str]) -> None:
+    """Principle 2: DuckDB quotes cell values in its errors, and Codegen reads the failure."""
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t (s VARCHAR)")
+        connection.execute("INSERT INTO t VALUES (?)", [CELL_VALUE])
+        with pytest.raises(duckdb.Error) as caught:
+            connection.execute(f"SELECT {expression} FROM t").fetchall()
+    message = f"Runtime Error in model silver_t (models/silver/silver_t.sql)\n  {caught.value}"
+    report = ExecutionReportData(
+        compiled=True,
+        succeeded=False,
+        models=[ModelMetrics(model_name="silver_t", status="error", seconds=0.1, message=message)],
+        tests=[
+            DbtTestResult(
+                test_name="card",
+                model_name="t",
+                status="error",
+                failures=1,
+                message=str(caught.value),
+            )
+        ],
+        error=str(caught.value),
+    )
+    failure = nodes.build_failure(report)
+    assert failure is not None
+    assert "O'Neil" not in failure
+    assert "555-1234" not in failure
+    assert "model silver_t: error" in failure
+    assert all(text in failure for text in kept)
