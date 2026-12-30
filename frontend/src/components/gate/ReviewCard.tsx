@@ -1,38 +1,30 @@
-import { useEffect, useState } from "react";
-import { getApprovalHistory } from "../../api/client";
 import type { ApprovalHistory } from "../../api/types";
-import { useRunWork } from "../../hooks/useRunWork";
+import { formatSavedAt, useRunWork } from "../../hooks/useRunWork";
 import { LoadError } from "../workspace/LoadError";
 
-function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleString([], {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+export interface ReviewCopy {
+  title: string;
+  question: string;
+  placeholder: string;
+  sendBack: string;
+  denied: string;
 }
 
-function useDesignHistory(projectId: string, runId: string): ApprovalHistory[] {
-  const [history, setHistory] = useState<ApprovalHistory[]>([]);
-  useEffect(() => {
-    let active = true;
-    getApprovalHistory(projectId).then(
-      (all) =>
-        active &&
-        setHistory(
-          all
-            .filter((entry) => entry.run_id === runId && entry.gate === "design")
-            .sort((a, b) => b.created_at.localeCompare(a.created_at)),
-        ),
-      () => undefined,
-    );
-    return () => {
-      active = false;
-    };
-  }, [projectId, runId]);
-  return history;
-}
+export const DESIGN_REVIEW: ReviewCopy = {
+  title: "Design review",
+  question: "What should the Modeler change?",
+  placeholder: "Grain should be order line, not order.",
+  sendBack: "Send back to the Modeler",
+  denied: "Design approval is an Engineer action under this project policy.",
+};
+
+export const CODE_REVIEW: ReviewCopy = {
+  title: "Code review",
+  question: "What should Codegen change?",
+  placeholder: "Revenue must exclude cancelled orders.",
+  sendBack: "Send back to Codegen",
+  denied: "Only a Reviewer of this project can approve or return the code.",
+};
 
 interface ReturnDraft {
   returning: boolean;
@@ -56,13 +48,14 @@ function noReturn(value: ReturnDraft): boolean {
 
 export interface ReviewActions {
   approve: () => void;
-  startEdit: () => void;
-  cancelEdit: () => void;
+  startEdit?: () => void;
+  cancelEdit?: () => void;
   sendBack: (comment: string) => void;
 }
 
 export function ReviewCard({
-  projectId,
+  copy,
+  history,
   runId,
   workScope,
   version,
@@ -73,7 +66,8 @@ export function ReviewCard({
   error,
   actions,
 }: {
-  projectId: string;
+  copy: ReviewCopy;
+  history: ApprovalHistory[];
   runId: string;
   workScope: string;
   version: number;
@@ -84,7 +78,6 @@ export function ReviewCard({
   error: unknown;
   actions: ReviewActions;
 }) {
-  const history = useDesignHistory(projectId, runId);
   const work = useRunWork<ReturnDraft>(
     runId,
     workScope,
@@ -100,7 +93,7 @@ export function ReviewCard({
   return (
     <div className="gt-review">
       <div className="gt-review-head">
-        <span className="gt-review-title">Design review</span>
+        <span className="gt-review-title">{copy.title}</span>
         <span className="lp-mono gt-faint">
           v{version}
           {editing && " (edited)"}
@@ -117,7 +110,7 @@ export function ReviewCard({
           >
             {busy ? "Saving..." : editing ? `Approve edited v${version}` : `Approve v${version}`}
           </button>
-          {editing ? (
+          {editing && actions.cancelEdit && (
             <button
               type="button"
               className="ws-button-outline"
@@ -126,7 +119,8 @@ export function ReviewCard({
             >
               Discard edits
             </button>
-          ) : (
+          )}
+          {!editing && actions.startEdit && (
             <button
               type="button"
               className="ws-button-outline"
@@ -152,7 +146,7 @@ export function ReviewCard({
       {canDecide && returning && (
         <div className="gt-return">
           <label htmlFor="return-comment" className="up-label">
-            What should the Modeler change? <span className="up-required">*</span>
+            {copy.question} <span className="up-required">*</span>
           </label>
           <textarea
             id="return-comment"
@@ -160,7 +154,7 @@ export function ReviewCard({
             rows={3}
             value={comment}
             disabled={busy}
-            placeholder="Grain should be order line, not order."
+            placeholder={copy.placeholder}
             onChange={(event) => setComment(event.target.value)}
           />
           <div className="gt-review-actions">
@@ -170,7 +164,7 @@ export function ReviewCard({
               disabled={comment.trim().length === 0 || busy}
               onClick={() => actions.sendBack(comment.trim())}
             >
-              {busy ? "Sending..." : "Send back to the Modeler"}
+              {busy ? "Sending..." : copy.sendBack}
             </button>
             <button
               type="button"
@@ -185,9 +179,7 @@ export function ReviewCard({
       )}
 
       {canDecide && blockReason && !returning && <p className="gt-hint">{blockReason}</p>}
-      {!canDecide && (
-        <p className="gt-hint">Design approval is an Engineer action under this project policy.</p>
-      )}
+      {!canDecide && <p className="gt-hint">{copy.denied}</p>}
       {error !== null && <LoadError error={error} />}
 
       {history.length > 0 && (
@@ -195,7 +187,8 @@ export function ReviewCard({
           {history.map((entry) => (
             <span key={entry.id}>
               {entry.decision === "approved" ? "Approved" : "Returned"} &middot;{" "}
-              {formatWhen(entry.created_at)}
+              {formatSavedAt(entry.created_at)}
+              {entry.review_note && <> &middot; {entry.review_note}</>}
               {entry.comment && <> &mdash; &ldquo;{entry.comment}&rdquo;</>}
             </span>
           ))}
