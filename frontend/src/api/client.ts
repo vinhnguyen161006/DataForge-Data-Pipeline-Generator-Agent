@@ -4,8 +4,10 @@ import type {
   Batch,
   ClarificationAnswer,
   CodeDecision,
+  CodeView,
   CsvReadConfig,
   DesignDecision,
+  Evidence,
   FileEdit,
   MemberAdd,
   Project,
@@ -139,10 +141,10 @@ export function getApprovalHistory(projectId: string): Promise<ApprovalHistory[]
 }
 
 export function createBatch(projectId: string, requiredFiles: string[]): Promise<Batch> {
-  return requestJson<Batch>(`${projectPath(projectId)}/batches`, {
-    method: "POST",
-    body: JSON.stringify({ required_files: requiredFiles }),
-  });
+  return requestJson<Batch>(
+    `${projectPath(projectId)}/batches`,
+    jsonBody("POST", { required_files: requiredFiles }),
+  );
 }
 
 export function uploadFile(projectId: string, batchId: string, file: File): Promise<SourceFile> {
@@ -201,20 +203,24 @@ export function getRunBuilds(projectId: string, runId: string): Promise<RunBuild
   return requestJson<RunBuilds>(`${runPath(projectId, runId)}/builds`);
 }
 
-export function getCode(projectId: string, runId: string): Promise<Record<string, unknown>> {
-  return requestJson<Record<string, unknown>>(`${runPath(projectId, runId)}/code`);
+export function getCode(projectId: string, runId: string): Promise<CodeView> {
+  return requestJson<CodeView>(`${runPath(projectId, runId)}/code`);
 }
 
 export function editCode(projectId: string, runId: string, edits: FileEdit[]): Promise<Run> {
   return requestJson<Run>(`${runPath(projectId, runId)}/code`, jsonBody("PUT", edits));
 }
 
-export function getEvidence(projectId: string, runId: string): Promise<Record<string, unknown>> {
-  return requestJson<Record<string, unknown>>(`${runPath(projectId, runId)}/evidence`);
+export function getEvidence(projectId: string, runId: string): Promise<Evidence> {
+  return requestJson<Evidence>(`${runPath(projectId, runId)}/evidence`);
 }
 
 export function decideCode(projectId: string, runId: string, body: CodeDecision): Promise<Run> {
   return requestJson<Run>(`${runPath(projectId, runId)}/code-decision`, jsonBody("POST", body));
+}
+
+export function retryPublish(projectId: string, runId: string): Promise<Run> {
+  return requestJson<Run>(`${runPath(projectId, runId)}/publish/retry`, { method: "POST" });
 }
 
 export function retryDashboard(projectId: string, runId: string): Promise<Run> {
