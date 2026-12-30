@@ -29,3 +29,7 @@ export function formatBytes(bytes: number): string {
   const digits = unit === 0 || value >= ONE_DECIMAL_BELOW ? 0 : 1;
   return `${value.toFixed(digits)} ${BYTE_UNITS[unit]}`;
 }
+
+export function formatPercent(fraction: number): string {
+  return `${(fraction * 100).toFixed(1)}%`;
+}
