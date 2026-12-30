@@ -24,6 +24,7 @@ from app.ingest.manifest import BatchManifest, BatchManifestFile
 from app.ingest.snapshot import verify_snapshot
 from app.ingest.sniff import CsvReadConfig, SniffResult, read_csv_preview, sniff_csv
 from app.ingest.storage import Storage, UploadTooLargeError, file_digest, stream_digest
+from app.versioning import canonical_json_hash
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -33,6 +34,10 @@ class BatchError(Exception):
     def __init__(self, message: str, status_code: int = 409):
         self.status_code = status_code
         super().__init__(message)
+
+
+class SchemaChangedError(BatchError):
+    """A new batch does not have the files, columns or types the pipeline was approved for."""
 
 
 async def _disk_call(function: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
@@ -291,6 +296,8 @@ async def mark_batch_ready(
         raise BatchError("A legacy ready batch has no committed manifest")
     snapshot = _manifest(batch, await _files(session, batch.id), storage)
     await _disk_call(_prepare_manifest, storage, snapshot, batch.manifest_sha256)
+    if batch.schema_fingerprint is None:
+        batch.schema_fingerprint = await _disk_call(schema_fingerprint, storage, snapshot)
     batch.manifest_sha256 = snapshot.digest()
     batch.status = BatchStatus.READY
     await session.flush()
@@ -332,13 +339,41 @@ async def publish_ready_marker(
     await assert_batch_ready(session, storage, project_id=project_id, batch_id=batch_id)
 
 
-async def schema_fingerprint(session: AsyncSession, batch_id: uuid.UUID) -> str:
-    """TODO: fingerprint filenames, columns and types after finalizing the profiler contract."""
-    raise NotImplementedError
+def _type_families(path: Path, config: CsvReadConfig) -> dict[str, str]:
+    """Describe a CSV as column names with coarse types, so INT to BIGINT is no change."""
+    encoding = "utf-8" if config.encoding == "utf-8-sig" else config.encoding
+    source = config.model_copy(update={"encoding": encoding}).duckdb_read_expr(
+        str(path), all_varchar=False
+    )
+    with duckdb.connect() as connection:
+        rows = connection.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()
+    return {name: _family(kind) for name, kind, *_ in rows}
 
 
-async def check_schema_unchanged(
-    session: AsyncSession, batch_id: uuid.UUID, approved_fingerprint: str
-) -> None:
-    """TODO: stop for Engineer review when a new batch changes the approved schema (FR-17)."""
-    raise NotImplementedError
+def _family(kind: str) -> str:
+    if any(name in kind for name in ("INT", "DECIMAL", "DOUBLE", "FLOAT")):
+        return "number"
+    if any(name in kind for name in ("DATE", "TIME")):
+        return "temporal"
+    return "text"
+
+
+def schema_fingerprint(storage: Storage, manifest: BatchManifest) -> str:
+    """Fingerprint filenames, column names in order and coarse column types of a batch."""
+    return canonical_json_hash(
+        {
+            entry.filename: list(
+                _type_families(
+                    storage.raw_path(manifest.project_id, manifest.batch_id, entry.filename),
+                    entry.read_config,
+                ).items()
+            )
+            for entry in manifest.files
+        }
+    )
+
+
+def check_schema_unchanged(batch: Batch, approved_fingerprint: str) -> None:
+    """Stop for Engineer review when a new batch changes the approved schema (FR-17)."""
+    if batch.schema_fingerprint != approved_fingerprint:
+        raise SchemaChangedError("The batch schema differs from the approved pipeline")
