@@ -21,6 +21,7 @@ const STEP_OF_NODE: Record<string, number> = {
   codegen: 4,
   execute: 4,
   optimize: 5,
+  benchmark: 5,
   code_gate: 6,
   publish: 7,
   dashboard: 8,

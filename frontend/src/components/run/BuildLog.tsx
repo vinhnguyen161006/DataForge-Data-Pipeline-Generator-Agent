@@ -4,9 +4,10 @@ import { formatBytes, formatClock, formatCount, formatSeconds } from "../../form
 
 const MODEL_PASSED = "success";
 const TEST_PASSED = "pass";
+const TEST_WARNED = "warn";
 const NOT_MEASURED = "n/a";
 
-type Tone = "ok" | "bad" | "muted";
+type Tone = "ok" | "warn" | "bad" | "muted";
 
 interface LogEntry {
   key: string;
@@ -23,11 +24,12 @@ function failedModels(report: ExecutionReport): number {
   return report.models.filter((model) => model.status !== MODEL_PASSED).length;
 }
 
-function failedTests(report: ExecutionReport): number {
-  return report.tests.filter((test) => test.status !== TEST_PASSED).length;
+export function failedTests(report: ExecutionReport): number {
+  return report.tests.filter((test) => test.status !== TEST_PASSED && test.status !== TEST_WARNED)
+    .length;
 }
 
-function buildPassed(report: ExecutionReport): boolean {
+export function buildPassed(report: ExecutionReport): boolean {
   return (
     report.compiled && report.succeeded && failedModels(report) === 0 && failedTests(report) === 0
   );
@@ -112,10 +114,19 @@ function statusTone(status: string, passed: string): Tone {
   if (status === passed) {
     return "ok";
   }
+  if (status === TEST_WARNED) {
+    return "warn";
+  }
   return status === "skipped" ? "muted" : "bad";
 }
 
-function Measured({ value, format }: { value: number | null; format: (value: number) => string }) {
+export function Measured({
+  value,
+  format,
+}: {
+  value: number | null;
+  format: (value: number) => string;
+}) {
   if (value === null) {
     return (
       <span className="rn-faint" title="Not measured for this model">
