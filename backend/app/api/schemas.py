@@ -17,6 +17,8 @@ from app.db.models import (
 from app.ingest.filenames import required_filenames
 from app.ingest.sniff import CsvReadConfig
 from app.jobs.reports import ExecutionReportData
+from app.metabase.cards import CardQuery
+from app.versioning import VersionParts
 
 
 class ApprovalHistoryOut(BaseModel):
@@ -227,17 +229,75 @@ class DesignDecision(BaseModel):
 
 
 class CodeDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     decision: Literal["approve", "return"]
-    fingerprint: str
+    fingerprint: str = Field(min_length=64, max_length=64)
     comment: str | None = None
+
+    @model_validator(mode="after")
+    def validate_decision(self) -> "CodeDecision":
+        self.comment = self.comment.strip() or None if self.comment else None
+        if self.decision == "return" and self.comment is None:
+            raise ValueError("Returning code requires feedback")
+        return self
 
 
 class FileEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     path: str
     content: str
 
 
+class CodeFileOut(BaseModel):
+    """One file of the reviewed version; a missing side means it was added or removed."""
+
+    path: str
+    content: str | None
+    previous: str | None
+    editable: bool
+
+
+class CodeOut(BaseModel):
+    code_version_id: uuid.UUID
+    version: int
+    origin: CodeOrigin
+    previous_version: int | None
+    files: list[CodeFileOut]
+
+
+class RewriteOut(BaseModel):
+    model_name: str
+    decision: str
+    original_sql: str
+    candidate_sql: str
+    evidence: dict[str, Any]
+
+
+class EvidenceOut(BaseModel):
+    """Everything a Reviewer decides on at gate 2, bound to one fingerprint (FR-13)."""
+
+    code_version_id: uuid.UUID
+    version: int
+    origin: CodeOrigin
+    fingerprint: str
+    parts: VersionParts
+    passed: bool
+    report: ExecutionReportData
+    baseline: ExecutionReportData | None
+    rewrites: list[RewriteOut]
+    dashboard: list[CardQuery]
+    dashboard_url: str | None
+
+
 class PullRequestCreate(BaseModel):
-    owner: str
-    repo: str
-    base_branch: str = "main"
+    model_config = ConfigDict(extra="forbid")
+
+    owner: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$")
+    repo: str = Field(pattern=r"^[A-Za-z0-9._-]{1,100}$")
+    base_branch: str = Field(default="main", pattern=r"^[A-Za-z0-9._/-]{1,200}$")
+
+
+class PullRequestOut(BaseModel):
+    url: str
