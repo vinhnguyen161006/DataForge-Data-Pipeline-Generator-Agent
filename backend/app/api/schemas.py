@@ -86,6 +86,12 @@ class ProjectOut(BaseModel):
     roles: list[ProjectRole]
 
 
+class MemberOut(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    roles: list[ProjectRole]
+
+
 class MemberAdd(BaseModel):
     email: str = Field(
         min_length=3,

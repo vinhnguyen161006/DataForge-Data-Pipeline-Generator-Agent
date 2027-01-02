@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
@@ -15,6 +15,7 @@ from app.api.deps import (
 from app.api.schemas import (
     ApprovalHistoryOut,
     MemberAdd,
+    MemberOut,
     ProjectCreate,
     ProjectOut,
 )
@@ -139,6 +140,26 @@ async def create_project(
     return response
 
 
+@router.get("/{project_id}/members", response_model=list[MemberOut])
+async def list_members(
+    project_id: uuid.UUID,
+    _member: ProjectMemberDep,
+    session: SessionDep,
+) -> list[MemberOut]:
+    """List each project member once, with every role they hold."""
+    result = await session.execute(
+        select(User.id, User.email, ProjectMember.role)
+        .join(ProjectMember, ProjectMember.user_id == User.id)
+        .where(ProjectMember.project_id == project_id)
+        .order_by(User.email, ProjectMember.role)
+    )
+    members: dict[uuid.UUID, MemberOut] = {}
+    for user_id, email, role in result:
+        member = members.setdefault(user_id, MemberOut(user_id=user_id, email=email, roles=[]))
+        member.roles.append(role)
+    return list(members.values())
+
+
 @router.post("/{project_id}/members", status_code=204)
 async def add_member(
     project_id: uuid.UUID,
@@ -213,6 +234,37 @@ async def add_member(
     except Exception:
         await session.rollback()
         raise
+
+
+@router.delete("/{project_id}/members/{user_id}", status_code=204)
+async def remove_member(
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+    _engineer: EngineerDep,
+    session: SessionDep,
+) -> None:
+    """Revoke every project role of a user, always keeping one Engineer in charge."""
+    await session.execute(select(Project.id).where(Project.id == project_id).with_for_update())
+    engineers = set(
+        await session.scalars(
+            select(ProjectMember.user_id).where(
+                ProjectMember.project_id == project_id,
+                ProjectMember.role == ProjectRole.ENGINEER,
+            )
+        )
+    )
+    if engineers == {user_id}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A project needs at least one Engineer",
+        )
+    await session.execute(
+        delete(ProjectMember).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == user_id,
+        )
+    )
+    await session.commit()
 
 
 @router.get(

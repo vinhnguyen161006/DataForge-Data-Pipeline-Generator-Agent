@@ -188,7 +188,7 @@ async def resume_run(
         _validate_reply(pending, reply, design_version_id, context)
         if isinstance(reply, CodeGateReply) and reply.decision != "edit":
             try:
-                await approvals.review_independence(session, project_id, reply.user_id)
+                await approvals.review_independence(session, project_id, run_id, reply.user_id)
             except approvals.ApprovalNotAllowedError as exc:
                 raise RunDecisionForbiddenError(str(exc)) from exc
         session.add(

@@ -35,6 +35,12 @@ export interface Project {
   roles: ProjectRole[];
 }
 
+export interface Member {
+  user_id: string;
+  email: string;
+  roles: ProjectRole[];
+}
+
 export interface MemberAdd {
   email: string;
   role: ProjectRole;

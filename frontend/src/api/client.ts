@@ -9,6 +9,7 @@ import type {
   DesignDecision,
   Evidence,
   FileEdit,
+  Member,
   MemberAdd,
   Project,
   ProjectCreate,
@@ -130,6 +131,16 @@ export function listProjects(): Promise<Project[]> {
 
 export function createProject(body: ProjectCreate): Promise<Project> {
   return requestJson<Project>("/projects", jsonBody("POST", body));
+}
+
+export function listMembers(projectId: string): Promise<Member[]> {
+  return requestJson<Member[]>(`${projectPath(projectId)}/members`);
+}
+
+export function removeMember(projectId: string, userId: string): Promise<void> {
+  return requestEmpty(`${projectPath(projectId)}/members/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
 }
 
 export function addMember(projectId: string, body: MemberAdd): Promise<void> {

@@ -1,3 +1,4 @@
+import { ApiError } from "../../api/client";
 import type { ApprovalHistory } from "../../api/types";
 import { formatSavedAt, useRunWork } from "../../hooks/useRunWork";
 import { LoadError } from "../workspace/LoadError";
@@ -51,6 +52,14 @@ export interface ReviewActions {
   startEdit?: () => void;
   cancelEdit?: () => void;
   sendBack: (comment: string) => void;
+}
+
+const HTTP_FORBIDDEN = 403;
+
+function decisionError(caught: unknown): unknown {
+  return caught instanceof ApiError && caught.status === HTTP_FORBIDDEN
+    ? new Error(caught.message)
+    : caught;
 }
 
 export function ReviewCard({
@@ -180,7 +189,7 @@ export function ReviewCard({
 
       {canDecide && blockReason && !returning && <p className="gt-hint">{blockReason}</p>}
       {!canDecide && <p className="gt-hint">{copy.denied}</p>}
-      {error !== null && <LoadError error={error} />}
+      {error !== null && <LoadError error={decisionError(error)} />}
 
       {history.length > 0 && (
         <div className="gt-history">

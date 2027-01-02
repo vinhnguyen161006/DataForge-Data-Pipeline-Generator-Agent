@@ -8,7 +8,8 @@ Dành cho **Engineer** (nạp dữ liệu, duyệt thiết kế, sửa mã) và 
 - Tạo dự án ở trang **Projects**. Chọn **Review mode**:
   - **Individual**: một người làm cả hai vai trò. Lịch sử duyệt ghi rõ là không có review độc lập.
   - **Team**: người duyệt mã phải khác Engineer.
-- Thêm thành viên bằng `POST /api/projects/{project_id}/members` với vai trò `engineer` hoặc `reviewer`.
+- Thêm thành viên cho dự án **Team**: Engineer mở trang dự án, nhập email và vai trò ở mục **Add a team member**. Người được thêm phải có tài khoản trước, và một người không giữ cả hai vai trò.
+- Mọi thành viên xem được danh sách ở mục **Members**; Engineer bấm **Remove** để gỡ người khác. Dự án luôn giữ ít nhất một Engineer. Muốn đổi vai trò thì gỡ rồi thêm lại, nhưng ai đã quyết định ở Gate 1 của một lượt chạy thì không được duyệt Gate 2 của lượt đó.
 - Danh sách lượt chạy được lưu trên trình duyệt của từng người. Engineer cần gửi link lượt chạy cho Reviewer.
 
 ## 2. Engineer

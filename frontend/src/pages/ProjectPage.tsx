@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { RunStatus } from "../api/types";
 import { LoadError } from "../components/workspace/LoadError";
+import { TeamSection } from "../components/workspace/TeamSection";
 import { useProject, useProjects } from "../hooks/useProjects";
 import { discardDraft, forgetRun, type SavedRun, type UploadDraft, useProgress } from "../progress";
 import { navigate } from "../router";
@@ -208,6 +209,14 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           approval history stay on the server.
         </p>
       </div>
+
+      {project?.review_mode === "team" && (
+        <TeamSection
+          key={projectId}
+          projectId={projectId}
+          canManage={project.roles.includes("engineer")}
+        />
+      )}
     </section>
   );
 }
