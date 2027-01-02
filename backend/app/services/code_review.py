@@ -12,8 +12,7 @@ from app.agents.schemas import DataDesign
 from app.api.schemas import CodeFileOut, CodeOut, EvidenceOut, RewriteOut
 from app.codegen.guard import ALLOWED_PATH
 from app.db.models import CodeVersion, DesignVersion, RewriteAttempt
-from app.graph.nodes import build_failure
-from app.jobs.reports import ExecutionReportData
+from app.jobs.reports import ExecutionReportData, build_failure
 from app.metabase.cards import CardError, CardQuery, Catalog, card_query
 from app.services.approvals import version_parts
 from app.versioning import read_tree

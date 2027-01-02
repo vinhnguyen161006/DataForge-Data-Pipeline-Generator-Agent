@@ -24,9 +24,8 @@ from app.db.models import (
     Project,
     PublishedVersion,
 )
-from app.graph.nodes import PASSED_TESTS, build_failure
 from app.ingest.snapshot import checked_regular_path
-from app.jobs.reports import ExecutionReportData
+from app.jobs.reports import PASSED_TESTS, ExecutionReportData, build_failure
 from app.metabase.builder import build_dashboard
 from app.metabase.client import MetabaseClient
 from app.publisher.postgres import PublishResult, publish_version, serving_schema_name

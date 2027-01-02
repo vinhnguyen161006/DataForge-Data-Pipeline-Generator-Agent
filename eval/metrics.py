@@ -9,8 +9,7 @@ from pydantic import BaseModel, Field
 from app.agents.schemas import DataDesign
 from app.compare.benchmark import TimingSamples
 from app.compare.multiset import compare_queries
-from app.graph.nodes import PASSED_TESTS
-from app.jobs.reports import ExecutionReportData
+from app.jobs.reports import PASSED_TESTS, ExecutionReportData
 from app.metabase.cards import CardError, card_query
 from tasks import EvalTask
 

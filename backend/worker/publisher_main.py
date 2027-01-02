@@ -15,9 +15,9 @@ from app.core.config import PublisherSettings
 from app.core.logging import configure_logging
 from app.db.models import Job, JobQueue
 from app.db.session import make_engine, make_sessionmaker
-from app.graph.release_nodes import DASHBOARD_JOB_KIND, PUBLISH_JOB_KIND
 from app.ingest.storage import Storage
 from app.jobs import queue
+from app.jobs.kinds import DASHBOARD_JOB_KIND, PUBLISH_JOB_KIND
 from app.services.pipelines import SCHEDULED_PUBLISH_KIND
 from worker.lifecycle import wait_for_stop
 from worker.publishing import publish, sync_dashboard

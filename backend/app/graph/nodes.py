@@ -24,14 +24,12 @@ from app.graph.interrupts import (
 )
 from app.graph.jobs import consumed, enqueue_job, wait_for_job
 from app.graph.state import PipelineState
-from app.jobs.reports import ExecutionReportData, without_data_values
+from app.jobs.reports import ExecutionReportData, build_failure
 from app.profiler.schemas import DataProfile
 
 PROFILE_JOB_KIND = "profile"
 DBT_BUILD_JOB_KIND = "dbt_build"
 BUILD_JOB_KEY_PREFIX = f"{DBT_BUILD_JOB_KIND}:"
-MODEL_PASSED = "success"
-PASSED_TESTS = frozenset({"pass", "warn"})
 
 
 class InvalidDesignError(ValueError):
@@ -212,33 +210,6 @@ def code_failure(*, attempts: int, budget: int, report: str) -> dict[str, Any]:
     if attempts >= budget:
         update["error"] = f"Code still failing after {attempts} repair attempts: {report}"
     return update
-
-
-def build_failure(report: ExecutionReportData) -> str | None:
-    """Return why a sandbox build failed, or None when compile, models and tests all passed.
-
-    Silver tests only warn, because silver quarantines bad rows; the Reviewer sees them.
-    Codegen reads this text to repair the code, so it never contains data values.
-    """
-    problems = [
-        f"model {model.model_name}: {model.status}"
-        + (f": {without_data_values(model.message)}" if model.message else "")
-        for model in report.models
-        if model.status != MODEL_PASSED
-    ]
-    problems += [
-        f"test {test.test_name} on {test.model_name}: {test.status}, {test.failures} failing rows"
-        + (f": {without_data_values(test.message)}" if test.message else "")
-        for test in report.tests
-        if test.status not in PASSED_TESTS
-    ]
-    if not report.compiled:
-        problems.insert(0, "dbt compile failed")
-    if report.error:
-        problems.insert(0, without_data_values(report.error))
-    if report.succeeded and not problems:
-        return None
-    return "; ".join(problems) or "dbt build did not succeed"
 
 
 async def store_code_version(

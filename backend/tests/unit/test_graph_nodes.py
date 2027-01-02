@@ -14,7 +14,7 @@ from app.graph.context import GraphContext
 from app.graph.design_store import DesignNotApprovedError
 from app.graph.interrupts import JobWait
 from app.graph.state import PipelineState
-from app.jobs.reports import DbtTestResult, ExecutionReportData, ModelMetrics
+from app.jobs.reports import DbtTestResult, ExecutionReportData, ModelMetrics, build_failure
 from app.profiler.schemas import DataProfile
 from app.services.runs import run_view
 
@@ -128,27 +128,25 @@ def passing_report() -> ExecutionReportData:
 
 
 def test_a_clean_build_has_no_failure() -> None:
-    assert nodes.build_failure(passing_report()) is None
+    assert build_failure(passing_report()) is None
 
 
 def test_a_failing_test_fails_the_build_even_when_dbt_succeeded() -> None:
     report = passing_report()
     report.tests[0].status = "fail"
     report.tests[0].failures = 3
-    assert nodes.build_failure(report) == (
-        "test unique_order_id on fct_orders: fail, 3 failing rows"
-    )
+    assert build_failure(report) == ("test unique_order_id on fct_orders: fail, 3 failing rows")
 
 
 def test_compile_errors_are_reported_first() -> None:
     report = ExecutionReportData(compiled=False, succeeded=False, error="Parser Error near FROM")
-    assert nodes.build_failure(report) == "Parser Error near FROM; dbt compile failed"
+    assert build_failure(report) == "Parser Error near FROM; dbt compile failed"
 
 
 def test_unsuccessful_build_without_details_still_fails() -> None:
     report = passing_report()
     report.succeeded = False
-    assert nodes.build_failure(report) == "dbt build did not succeed"
+    assert build_failure(report) == "dbt build did not succeed"
 
 
 def test_run_view_reports_the_pending_interrupt() -> None:
@@ -210,7 +208,7 @@ def test_build_failure_hides_data_values_from_the_llm(expression: str, kept: lis
         ],
         error=str(caught.value),
     )
-    failure = nodes.build_failure(report)
+    failure = build_failure(report)
     assert failure is not None
     assert "O'Neil" not in failure
     assert "555-1234" not in failure
