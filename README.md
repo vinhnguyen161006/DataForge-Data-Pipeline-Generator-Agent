@@ -235,7 +235,7 @@ DataForge/
 │   ├── migrations/            # Alembic migrations
 │   └── tests/                 # Unit and Postgres integration tests
 ├── frontend/
-│   ├── public/fonts/          # Self-hosted Bodoni Moda, Inter, JetBrains Mono
+│   ├── public/fonts/          # Self-hosted Crimson Pro, Inter, JetBrains Mono
 │   └── src/                   # Pages, workspace shell, upload, run and gate components
 ├── airflow/                   # Airflow image, fixed DAG template, pinned dbt virtualenv
 ├── eval/                      # Offline evaluation suite and golden datasets

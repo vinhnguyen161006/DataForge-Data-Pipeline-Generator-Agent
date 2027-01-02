@@ -94,7 +94,9 @@ export function Hero({ onOpenWorkspace }: { onOpenWorkspace: () => void }) {
         <div className="lp-hero-copy">
           <div className="lp-eyebrow">AI-POWERED DATA ENGINEERING</div>
           <div>
-            <h1>From Raw CSV to Verified Data Warehouse.</h1>
+            <h1>
+              From Raw CSV <em>to</em> Verified Data Warehouse.
+            </h1>
             <p className="lp-hero-lede">
               Turn raw datasets and natural-language requirements into tested dbt pipelines,
               optimized transformations, and production-ready BI dashboards with human approval at
