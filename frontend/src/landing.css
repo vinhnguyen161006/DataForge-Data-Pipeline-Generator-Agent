@@ -1,17 +1,19 @@
 @font-face {
-  font-family: "Bodoni Moda";
+  font-family: "Crimson Pro";
   font-style: normal;
-  font-weight: 400 500;
+  font-weight: 400;
   font-display: swap;
-  src: url("/fonts/bodoni-moda-latin.woff2") format("woff2");
+  size-adjust: 112%;
+  src: url("/fonts/crimson-pro-latin.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "Bodoni Moda";
+  font-family: "Crimson Pro";
   font-style: italic;
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/bodoni-moda-italic-latin.woff2") format("woff2");
+  size-adjust: 112%;
+  src: url("/fonts/crimson-pro-italic-latin.woff2") format("woff2");
 }
 
 @font-face {
@@ -47,7 +49,7 @@
   --lp-red: #9b4c40;
   --lp-teal: #2f6f7e;
   --lp-null: #b06a5e;
-  --lp-serif: "Bodoni Moda", Georgia, serif;
+  --lp-serif: "Crimson Pro", Georgia, serif;
   --lp-sans: Inter, Arial, sans-serif;
   --lp-mono: "JetBrains Mono", monospace;
   --lp-gutter: clamp(20px, 3vw, 40px);
@@ -223,11 +225,14 @@
   margin: 0 0 28px;
   font-family: var(--lp-serif);
   font-weight: 400;
-  font-style: italic;
-  font-size: clamp(46px, 6.2vw, 90px);
-  line-height: 1.02;
-  letter-spacing: -0.01em;
+  font-size: clamp(30px, 4.5vw, 58px);
+  line-height: 1.08;
+  text-transform: uppercase;
   text-wrap: balance;
+}
+
+.lp-hero h1 em {
+  text-transform: none;
 }
 
 .lp-hero-lede {

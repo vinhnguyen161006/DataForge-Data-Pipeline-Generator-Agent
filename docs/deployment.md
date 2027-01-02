@@ -34,6 +34,7 @@ docker compose up -d --build
 | `POSTGRES_PASSWORD`, `DATAFORGE_APP_PASSWORD`, `AIRFLOW_DB_PASSWORD`, `METABASE_DB_PASSWORD`, `PUBLISHER_PASSWORD`, `METABASE_READER_PASSWORD` | Đổi hết giá trị mẫu. Chỉ dùng chữ và số vì mật khẩu nằm trong URL kết nối. Chỉ có tác dụng ở lần đầu tạo volume `postgres-data` |
 | `DATAFORGE_JWT_SECRET`, `AIRFLOW_JWT_SECRET`, `DATAFORGE_SERVICE_TOKEN` | Chuỗi ngẫu nhiên dài, ví dụ `openssl rand -hex 32`. Không để `change-me` |
 | `DATAFORGE_GEMINI_API_KEY` | Bắt buộc. Thiếu khóa thì lượt chạy dừng ở bước Modeler |
+| `GOOGLE_GEMINI_BASE_URL` | Để trống để gọi thẳng Google. Chỉ điền khi khóa phải đi qua một gateway tương thích Gemini |
 | `METABASE_ADMIN_EMAIL`, `METABASE_ADMIN_PASSWORD` | Publisher dùng để thiết lập Metabase lần đầu. Metabase từ chối mật khẩu yếu |
 | `METABASE_PUBLIC_URL` | Địa chỉ Metabase mà người dùng mở được; đây là phần đầu của link dashboard |
 | `DATAFORGE_CORS_ORIGINS` | Danh sách JSON các địa chỉ của SPA, ví dụ `["https://dataforge.example.com"]` |
