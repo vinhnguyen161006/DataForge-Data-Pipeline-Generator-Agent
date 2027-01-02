@@ -527,3 +527,10 @@
   color: var(--lp-amber);
   font: 500 10.5px var(--lp-mono);
 }
+
+@media (max-width: 520px) {
+  .ws-run,
+  .ws-crumbs .ws-slash {
+    display: none;
+  }
+}

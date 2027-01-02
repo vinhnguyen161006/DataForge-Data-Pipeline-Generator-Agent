@@ -14,6 +14,7 @@ PUBLIC_STEPS = frozenset(
         "codegen",
         "execute",
         "optimize",
+        "benchmark",
         "code_gate",
         "publish",
         "dashboard",

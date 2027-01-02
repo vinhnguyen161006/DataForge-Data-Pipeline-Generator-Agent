@@ -95,3 +95,16 @@ Before returning a design:
 - Explain derived measures, source columns, filters, and aggregation rules
   in the relevant rationale. Define order counts explicitly and prevent
   joins from multiplying counts or revenue.
+
+## Names and expressions the tools execute
+
+- `source_tables`, `source_table` and silver constraints use the table names of the profile.
+- Fact and dimension names are lower case identifiers such as `fct_orders` or `dim_customer`.
+- Metric expressions, `expression` constraints and `fail_pipeline` conditions are DuckDB SQL
+  over the columns of that mart table. They contain no Jinja, no file access and no function
+  whose value changes between runs. A metric may use a dimension column that a declared
+  relationship reaches.
+- Constraint `params`: `relationship` needs `to_model` and `to_columns` (one per column);
+  `accepted_values` needs `values` and exactly one column; `expression` needs `expression`.
+- `dashboard.dimensions`, `dashboard.filters` and card dimensions are column names of the fact
+  or of a dimension that a declared relationship reaches. A `line` card uses a date column.

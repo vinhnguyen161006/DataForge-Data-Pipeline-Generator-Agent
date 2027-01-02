@@ -2,8 +2,8 @@ import asyncio
 import logging
 import math
 import uuid
-from collections.abc import Awaitable
-from typing import TYPE_CHECKING, Any
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any, cast
 
 from langgraph.types import Command, StateSnapshot
 from pydantic import ValidationError
@@ -14,17 +14,23 @@ from app.db.models import Job, JobStatus, PipelineRun, RunResumeIntent, RunStatu
 from app.graph.builder import PipelineGraph
 from app.graph.context import GraphContext
 from app.graph.interrupts import (
+    REPLY_TYPES,
     WAITING_STATUS,
     ClarificationReply,
     ClarificationRequest,
+    CodeGateReply,
+    CodeGateRequest,
     DesignGateReply,
     DesignGateRequest,
+    HumanReply,
+    HumanRequest,
     JobOutcome,
     JobWait,
     pending_adapter,
 )
 from app.graph.state import PipelineState
 from app.profiler.schemas import DataProfile
+from app.services import approvals
 from app.services.run_lock import run_lock
 
 if TYPE_CHECKING:
@@ -85,22 +91,24 @@ class RunReplyValidationError(ValueError):
     """The reply does not answer the current questions or contains an invalid design."""
 
 
-def _human_pending(
-    snapshot: StateSnapshot,
-) -> tuple[str, ClarificationRequest | DesignGateRequest]:
+class RunDecisionForbiddenError(Exception):
+    """The user may not take this decision, e.g. an Engineer approving their own code."""
+
+
+def _human_pending(snapshot: StateSnapshot) -> tuple[str, HumanRequest]:
     interrupts = [item for task in snapshot.tasks for item in task.interrupts]
     if len(interrupts) != 1:
         raise RunDecisionConflictError("The run is not waiting for this decision")
     item = interrupts[0]
     pending = pending_adapter.validate_python(item.value)
-    if not isinstance(pending, ClarificationRequest | DesignGateRequest):
+    if isinstance(pending, JobWait):
         raise RunDecisionConflictError("The run is waiting for a worker job")
     return item.id, pending
 
 
 def _validate_reply(
-    pending: ClarificationRequest | DesignGateRequest,
-    reply: ClarificationReply | DesignGateReply,
+    pending: HumanRequest,
+    reply: HumanReply,
     design_version_id: uuid.UUID | None,
     context: GraphContext,
 ) -> None:
@@ -124,6 +132,16 @@ def _validate_reply(
             if problems:
                 raise RunReplyValidationError("; ".join(problems))
         return
+    if isinstance(pending, CodeGateRequest) and isinstance(reply, CodeGateReply):
+        if reply.decision == "edit":
+            problems = context.check_generated_files(reply.files)
+            if problems:
+                raise RunReplyValidationError("; ".join(problems))
+        elif reply.fingerprint != pending.fingerprint:
+            raise RunDecisionConflictError("The version has changed; refresh the run")
+        elif reply.decision == "approve" and not pending.passed:
+            raise RunReplyValidationError("A version with failing checks cannot be approved")
+        return
     raise RunDecisionConflictError("This reply does not match the current gate")
 
 
@@ -135,14 +153,12 @@ async def resume_run(
     *,
     project_id: uuid.UUID,
     interrupt_id: str,
-    reply: ClarificationReply | DesignGateReply,
+    reply: HumanReply,
     design_version_id: uuid.UUID | None = None,
 ) -> PipelineRun:
     """Atomically accept one human reply; delivery remains recoverable after HTTP returns."""
-    expected = (
-        RunStatus.WAITING_CLARIFICATION
-        if isinstance(reply, ClarificationReply)
-        else RunStatus.WAITING_DESIGN_APPROVAL
+    expected = next(
+        WAITING_STATUS[kind] for kind, model in REPLY_TYPES.items() if isinstance(reply, model)
     )
     async with run_lock(factory, run_id, wait=False), factory() as session:
         run = await session.scalar(
@@ -170,6 +186,11 @@ async def resume_run(
         if current_id != interrupt_id:
             raise RunDecisionConflictError("The interrupt has changed; refresh the run")
         _validate_reply(pending, reply, design_version_id, context)
+        if isinstance(reply, CodeGateReply) and reply.decision != "edit":
+            try:
+                await approvals.review_independence(session, project_id, reply.user_id)
+            except approvals.ApprovalNotAllowedError as exc:
+                raise RunDecisionForbiddenError(str(exc)) from exc
         session.add(
             RunResumeIntent(
                 run_id=run_id,
@@ -199,11 +220,7 @@ async def _deliver_resume_intent_locked(
         intent = await session.get(RunResumeIntent, intent_id)
     if intent is None or intent.delivered:
         return False
-    reply = (
-        ClarificationReply.model_validate(intent.payload)
-        if intent.kind == "clarification"
-        else DesignGateReply.model_validate(intent.payload)
-    )
+    reply = REPLY_TYPES[intent.kind].model_validate(intent.payload)
     if reply.user_id != intent.actor_id:
         raise RunReplyValidationError("Stored reply actor does not match its receipt")
     snapshot = await graph.aget_state(thread_config(intent.run_id))
@@ -340,7 +357,7 @@ def run_view(snapshot: StateSnapshot) -> tuple[RunStatus, str | None, dict[str, 
     if snapshot.next:
         return RunStatus.RUNNING, snapshot.next[0], None
     if snapshot.values.get("error"):
-        return RunStatus.FAILED, None, None
+        return RunStatus.FAILED, snapshot.values.get("failed_step"), None
     return RunStatus.PUBLISHED, None, None
 
 
@@ -362,6 +379,37 @@ async def sync_run(
         )
         run.error = snapshot.values.get("error")
     return status
+
+
+async def reopen_run(
+    factory: async_sessionmaker[AsyncSession],
+    graph: PipelineGraph,
+    run_id: uuid.UUID,
+    *,
+    as_node: str,
+    change: Callable[[PipelineState], Awaitable[dict[str, Any]]],
+) -> PipelineRun:
+    """Continue a finished run from one node: a post-publish edit or a delivery retry.
+
+    The checkpoint moves first, so a crash before the row is updated is repaired by the
+    next call or by recovery; the caller then schedules drive_run.
+    """
+    async with run_lock(factory, run_id, wait=False):
+        config = thread_config(run_id)
+        snapshot = await graph.aget_state(config)
+        if snapshot.next or not snapshot.values:
+            raise RunDecisionConflictError("The run is still in progress")
+        update = await change(cast("PipelineState", snapshot.values))
+        await graph.aupdate_state(config, update, as_node=as_node)
+        async with factory.begin() as session:
+            run = await session.get_one(PipelineRun, run_id, with_for_update=True)
+            run.status = RunStatus.RUNNING
+            run.pending = None
+            run.interrupt_id = None
+            run.error = None
+            await session.flush()
+            await session.refresh(run)
+        return run
 
 
 async def _finished_undelivered_jobs(

@@ -4,8 +4,9 @@ import type { DataDesign, DesignDecision, PendingDesignGate, Run } from "../api/
 import { DesignEditor } from "../components/gate/DesignEditor";
 import { ConstraintList, DecisionList, EntityPanel } from "../components/gate/DesignOverview";
 import { openQuestionsOf } from "../components/gate/designView";
-import { ReviewCard } from "../components/gate/ReviewCard";
+import { DESIGN_REVIEW, ReviewCard } from "../components/gate/ReviewCard";
 import { validateDesign } from "../components/gate/validateDesign";
+import { useApprovalHistory } from "../hooks/useApprovalHistory";
 import { formatSavedAt, useRunWork } from "../hooks/useRunWork";
 import { clearWork } from "../progress";
 
@@ -92,6 +93,7 @@ export function DesignGatePage({
     isDesignDraft,
     noDraft,
   );
+  const history = useApprovalHistory(projectId, runId, "design");
   const draft = work.value;
   const setDraft = work.setValue;
   const [busy, setBusy] = useState(false);
@@ -160,7 +162,8 @@ export function DesignGatePage({
             </>
           )}
           <ReviewCard
-            projectId={projectId}
+            copy={DESIGN_REVIEW}
+            history={history}
             runId={runId}
             workScope={returnScope(pending.design_version_id)}
             version={pending.version}

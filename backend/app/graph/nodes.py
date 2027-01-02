@@ -11,7 +11,6 @@ from app.db.models import (
     CodeVersion,
     DesignVersion,
     ExecutionReport,
-    JobQueue,
     JobStatus,
 )
 from app.graph import design_store
@@ -22,19 +21,17 @@ from app.graph.interrupts import (
     ClarificationRequest,
     DesignGateReply,
     DesignGateRequest,
-    JobOutcome,
-    JobWait,
 )
+from app.graph.jobs import consumed, enqueue_job, wait_for_job
 from app.graph.state import PipelineState
-from app.jobs import queue
-from app.jobs.reports import ExecutionReportData
+from app.jobs.reports import ExecutionReportData, without_data_values
 from app.profiler.schemas import DataProfile
 
 PROFILE_JOB_KIND = "profile"
 DBT_BUILD_JOB_KIND = "dbt_build"
 BUILD_JOB_KEY_PREFIX = f"{DBT_BUILD_JOB_KIND}:"
 MODEL_PASSED = "success"
-TEST_PASSED = "pass"
+PASSED_TESTS = frozenset({"pass", "warn"})
 
 
 class InvalidDesignError(ValueError):
@@ -56,30 +53,24 @@ async def profile_node(state: PipelineState, runtime: Runtime[GraphContext]) -> 
     The node re-runs from the top on resume, so the job is enqueued idempotently and
     committed before interrupting.
     """
-    run_id = uuid.UUID(state["run_id"])
-    async with runtime.context.sessionmaker.begin() as session:
+    async with runtime.context.sessionmaker() as session:
         payload = await design_store.profile_job_payload(session, uuid.UUID(state["batch_id"]))
-        job = await queue.enqueue(
-            session,
-            queue=JobQueue.SANDBOX,
-            kind=PROFILE_JOB_KIND,
-            payload=payload,
-            run_id=run_id,
-            idempotency_key=f"{PROFILE_JOB_KIND}:{run_id}",
-        )
-        job_id = job.id
-    wait = JobWait(job_id=job_id, job_kind=PROFILE_JOB_KIND)
-    outcome = JobOutcome.model_validate(interrupt(wait.model_dump(mode="json")))
-    if outcome.job_id != job_id:
-        raise ValueError("Profile outcome does not match the awaited job")
-    consumed = [*state.get("consumed_job_ids", []), str(job_id)]
+    job_id = await enqueue_job(
+        runtime,
+        state,
+        kind=PROFILE_JOB_KIND,
+        key=f"{PROFILE_JOB_KIND}:{state['run_id']}",
+        payload=payload,
+    )
+    outcome = wait_for_job(job_id, PROFILE_JOB_KIND)
+    delivered = consumed(state, job_id)
     if outcome.status is JobStatus.FAILED:
         return {
-            "consumed_job_ids": consumed,
+            "consumed_job_ids": delivered,
             "error": f"Profiling failed: {outcome.error or 'unknown error'}",
         }
     profile = DataProfile.model_validate(outcome.result)
-    return {"profile": profile.model_dump(mode="json"), "consumed_job_ids": consumed}
+    return {"profile": profile.model_dump(mode="json"), "consumed_job_ids": delivered}
 
 
 async def modeler_node(state: PipelineState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
@@ -224,33 +215,41 @@ def code_failure(*, attempts: int, budget: int, report: str) -> dict[str, Any]:
 
 
 def build_failure(report: ExecutionReportData) -> str | None:
-    """Return why a sandbox build failed, or None when compile, models and tests all passed."""
+    """Return why a sandbox build failed, or None when compile, models and tests all passed.
+
+    Silver tests only warn, because silver quarantines bad rows; the Reviewer sees them.
+    Codegen reads this text to repair the code, so it never contains data values.
+    """
     problems = [
         f"model {model.model_name}: {model.status}"
+        + (f": {without_data_values(model.message)}" if model.message else "")
         for model in report.models
         if model.status != MODEL_PASSED
     ]
     problems += [
         f"test {test.test_name} on {test.model_name}: {test.status}, {test.failures} failing rows"
+        + (f": {without_data_values(test.message)}" if test.message else "")
         for test in report.tests
-        if test.status != TEST_PASSED
+        if test.status not in PASSED_TESTS
     ]
     if not report.compiled:
         problems.insert(0, "dbt compile failed")
     if report.error:
-        problems.insert(0, report.error)
+        problems.insert(0, without_data_values(report.error))
     if report.succeeded and not problems:
         return None
     return "; ".join(problems) or "dbt build did not succeed"
 
 
-async def _store_code_version(
+async def store_code_version(
     runtime: Runtime[GraphContext],
     state: PipelineState,
     design: DataDesign,
     files: list[GeneratedFile],
+    origin: CodeOrigin,
 ) -> uuid.UUID:
     context = runtime.context
+    code_version_id = uuid.uuid4()
     run_id = uuid.UUID(state["run_id"])
     async with context.sessionmaker.begin() as session:
         version = await design_store.next_code_version(session, run_id)
@@ -258,21 +257,22 @@ async def _store_code_version(
             project_id=uuid.UUID(state["project_id"]),
             run_id=run_id,
             version=version,
+            code_version_id=code_version_id,
             design=design,
             files=files,
         )
         code = CodeVersion(
+            id=code_version_id,
             run_id=run_id,
             design_version_id=uuid.UUID(state["design_version_id"]),
             version=version,
             storage_path=project.root,
             code_hash=project.code_hash,
             tests_hash=project.tests_hash,
-            origin=CodeOrigin.CODEGEN,
+            origin=origin,
         )
         session.add(code)
-        await session.flush()
-        return code.id
+        return code_version_id
 
 
 async def codegen_node(state: PipelineState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
@@ -307,13 +307,17 @@ async def codegen_node(state: PipelineState, runtime: Runtime[GraphContext]) -> 
         failed = code_failure(attempts=attempts, budget=context.max_fix_attempts, report=report)
         return {"code_files": files, **failed}
 
-    code_version_id = await _store_code_version(runtime, state, design, output.files)
+    code_version_id = await store_code_version(
+        runtime, state, design, output.files, CodeOrigin.CODEGEN
+    )
     return {
         "code_version_id": str(code_version_id),
+        "code_origin": CodeOrigin.CODEGEN.value,
         "code_files": files,
         "fix_attempts": attempts,
         "failure_report": None,
         "code_feedback": None,
+        "fallback": None,
     }
 
 
@@ -323,22 +327,19 @@ def build_job_key(code_version_id: uuid.UUID) -> str:
 
 
 async def _enqueue_build(runtime: Runtime[GraphContext], state: PipelineState) -> uuid.UUID:
-    run_id = uuid.UUID(state["run_id"])
     code_version_id = uuid.UUID(state["code_version_id"])
-    async with runtime.context.sessionmaker.begin() as session:
+    async with runtime.context.sessionmaker() as session:
         code = await session.get(CodeVersion, code_version_id)
         if code is None:
             raise LookupError(f"Code version {code_version_id} does not exist")
         sources = await design_store.profile_job_payload(session, uuid.UUID(state["batch_id"]))
-        job = await queue.enqueue(
-            session,
-            queue=JobQueue.SANDBOX,
-            kind=DBT_BUILD_JOB_KIND,
-            payload={**sources, "code_version_id": str(code.id), "code_dir": code.storage_path},
-            run_id=run_id,
-            idempotency_key=build_job_key(code.id),
-        )
-        return job.id
+    return await enqueue_job(
+        runtime,
+        state,
+        kind=DBT_BUILD_JOB_KIND,
+        key=build_job_key(code.id),
+        payload={**sources, "code_version_id": str(code.id), "code_dir": code.storage_path},
+    )
 
 
 async def _record_report(
@@ -358,60 +359,52 @@ async def _record_report(
         )
 
 
+def _rejected_build(
+    state: PipelineState, runtime: Runtime[GraphContext], failure: str
+) -> dict[str, Any]:
+    """Decide by origin: repair generated code, drop a rewrite, or show an edit's failure."""
+    match state.get("code_origin"):
+        case CodeOrigin.OPTIMIZER.value:
+            return {
+                **(state.get("fallback") or {}),
+                "code_origin": CodeOrigin.CODEGEN.value,
+                "baseline_report": None,
+                "failure_report": None,
+            }
+        case CodeOrigin.USER_EDIT.value:
+            return {"failure_report": None}
+        case _:
+            return code_failure(
+                attempts=state.get("fix_attempts", 0),
+                budget=runtime.context.max_fix_attempts,
+                report=failure,
+            )
+
+
 async def execute_node(state: PipelineState, runtime: Runtime[GraphContext]) -> dict[str, Any]:
     """Build the current code version in the sandbox and record its report (FR-10, FR-11).
 
     The node re-runs from the top on resume, so the job is enqueued idempotently per
     code version. A failed build goes back to Codegen within max_fix_attempts; a job
-    the worker itself could not finish ends the run.
+    the worker itself could not finish ends the run, unless it only tried a rewrite.
     """
     job_id = await _enqueue_build(runtime, state)
-    wait = JobWait(job_id=job_id, job_kind=DBT_BUILD_JOB_KIND)
-    outcome = JobOutcome.model_validate(interrupt(wait.model_dump(mode="json")))
+    outcome = wait_for_job(job_id, DBT_BUILD_JOB_KIND)
+    update: dict[str, Any] = {"consumed_job_ids": consumed(state, job_id)}
     if outcome.status is JobStatus.FAILED:
-        return {"error": f"Sandbox build failed: {outcome.error or 'unknown error'}"}
+        error = f"Sandbox build failed: {outcome.error or 'unknown error'}"
+        if state.get("code_origin") == CodeOrigin.OPTIMIZER.value:
+            return {**update, **_rejected_build(state, runtime, error)}
+        return {**update, "error": error, "failed_step": "execute"}
 
     report = ExecutionReportData.model_validate(outcome.result)
     dumped = report.model_dump(mode="json")
     await _record_report(runtime, state, job_id, dumped)
-    update: dict[str, Any] = {"execution_job_id": str(job_id), "execution_report": dumped}
+    update |= {"execution_job_id": str(job_id), "execution_report": dumped}
     failure = build_failure(report)
     if failure is None:
         return {**update, "failure_report": None}
-    failed = code_failure(
-        attempts=state.get("fix_attempts", 0),
-        budget=runtime.context.max_fix_attempts,
-        report=failure,
-    )
-    return {**update, **failed}
-
-
-async def optimize_node(state: PipelineState) -> dict[str, Any]:
-    """TODO: rank slow models, gather rule + LLM candidates within budget, benchmark in sandbox.
-
-    Judge each candidate deterministically, log every rejection, keep the best
-    valid version (a new CodeVersion with origin "optimizer" when a rewrite is kept).
-    """
-    raise NotImplementedError
-
-
-async def code_gate_node(state: PipelineState) -> dict[str, Any]:
-    """TODO: gate 2 (FR-13): interrupt with diff, tests, perf table and dashboard config.
-
-    Store the Approval with the VersionParts fingerprint; in team mode the
-    reviewer must differ from the engineer, in solo mode flag no independent review.
-    """
-    raise NotImplementedError
-
-
-async def publish_node(state: PipelineState) -> dict[str, Any]:
-    """TODO: verify the approval still matches, enqueue a publisher "publish" job, wait for it."""
-    raise NotImplementedError
-
-
-async def dashboard_node(state: PipelineState) -> dict[str, Any]:
-    """TODO: enqueue a publisher "metabase_sync" job, wait, store the dashboard URL."""
-    raise NotImplementedError
+    return {**update, **_rejected_build(state, runtime, failure)}
 
 
 def route_after_profile(state: PipelineState) -> Literal["modeler", "__end__"]:
@@ -434,13 +427,14 @@ def route_after_codegen(state: PipelineState) -> Literal["execute", "codegen", "
     return "codegen" if state.get("failure_report") else "execute"
 
 
-def route_after_execute(state: PipelineState) -> Literal["optimize", "codegen", "__end__"]:
-    """A passing build goes on to the optimizer; a failing one is repaired until the budget ends."""
+def route_after_execute(
+    state: PipelineState,
+) -> Literal["optimize", "code_gate", "codegen", "__end__"]:
+    """Optimize a passing generated build once; rewrites and user edits go straight to gate 2."""
     if state.get("error"):
         return "__end__"
-    return "codegen" if state.get("failure_report") else "optimize"
-
-
-def route_after_code_gate(state: PipelineState) -> Literal["publish", "codegen"]:
-    """TODO: publish only when approved; otherwise back to Codegen with feedback."""
-    raise NotImplementedError
+    if state.get("failure_report"):
+        return "codegen"
+    if state.get("code_origin") == CodeOrigin.USER_EDIT.value or state.get("fallback"):
+        return "code_gate"
+    return "optimize"

@@ -27,6 +27,7 @@ from app.core.security import create_access_token, hash_password
 from app.db.models import (
     Approval,
     Batch,
+    CodeOrigin,
     DesignVersion,
     Job,
     JobQueue,
@@ -38,7 +39,12 @@ from app.db.models import (
     RunStatus,
     User,
 )
-from app.graph.interrupts import ClarificationRequest, DesignGateRequest, JobWait
+from app.graph.interrupts import (
+    ClarificationRequest,
+    CodeGateRequest,
+    DesignGateRequest,
+    JobWait,
+)
 from app.jobs import queue
 from app.services import runs as service
 from tests.designs import minimal_design
@@ -57,6 +63,7 @@ WAITING_STATES = (
     RunStatus.WAITING_JOB,
     RunStatus.WAITING_CLARIFICATION,
     RunStatus.WAITING_DESIGN_APPROVAL,
+    RunStatus.WAITING_CODE_APPROVAL,
 )
 
 
@@ -92,6 +99,14 @@ class RunPollingScenario:
                 version=1,
                 design=minimal_design(),
                 edited_by_user=False,
+            ).model_dump(mode="json")
+        if status == RunStatus.WAITING_CODE_APPROVAL:
+            return CodeGateRequest(
+                code_version_id=self.design_ids[index],
+                version=1,
+                origin=CodeOrigin.CODEGEN,
+                fingerprint="0" * 64,
+                passed=True,
             ).model_dump(mode="json")
         return None
 

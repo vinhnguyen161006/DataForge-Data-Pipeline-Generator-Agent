@@ -23,12 +23,18 @@ class PipelineState(TypedDict, total=False):
     failure_report: str | None
     fix_attempts: int
 
-    rewrite_log: list[dict[str, Any]]
+    code_origin: str
+    rewrite_tasks: list[dict[str, Any]]
+    fallback: dict[str, Any] | None
+    baseline_report: dict[str, Any] | None
 
-    code_approval_id: str
-    code_approved: bool
+    code_decision: str
+    code_approval_id: str | None
     code_feedback: str | None
 
+    publish_attempt: int
+    dashboard_attempt: int
     published_version_id: str
     dashboard_url: str
     error: str | None
+    failed_step: str | None

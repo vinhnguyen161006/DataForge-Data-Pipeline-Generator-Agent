@@ -79,6 +79,7 @@ async def fake_assembler(
     project_id: uuid.UUID,
     run_id: uuid.UUID,
     version: int,
+    code_version_id: uuid.UUID,
     design: DataDesign,
     files: list[GeneratedFile],
 ) -> AssembledProject:
@@ -183,8 +184,9 @@ async def test_approved_design_is_built_once_in_the_sandbox(setup: gate.Fixture)
     state = (await setup.graph.aget_state(thread_config(run_id))).values
     assert state["execution_job_id"] == str(jobs[0].id)
     assert state["failure_report"] is None
-    assert run.error is not None
-    assert run.error.startswith("NotImplementedError")
+    assert run.status is RunStatus.WAITING_CODE_APPROVAL
+    assert run.pending is not None
+    assert run.pending["passed"] is True
 
 
 async def test_failed_build_sends_files_and_failure_back_to_codegen(setup: gate.Fixture) -> None:

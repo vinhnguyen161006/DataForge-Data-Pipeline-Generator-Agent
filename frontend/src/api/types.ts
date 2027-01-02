@@ -183,7 +183,16 @@ export interface PendingDesignGate {
   edited_by_user: boolean;
 }
 
-export type Pending = PendingJob | PendingClarification | PendingDesignGate;
+export interface PendingCodeGate {
+  kind: "code_gate";
+  code_version_id: string;
+  version: number;
+  origin: CodeOrigin;
+  fingerprint: string;
+  passed: boolean;
+}
+
+export type Pending = PendingJob | PendingClarification | PendingDesignGate | PendingCodeGate;
 
 export interface Justified {
   rationale: string;
@@ -293,6 +302,72 @@ export interface CodeDecision {
 export interface FileEdit {
   path: string;
   content: string;
+}
+
+export interface CodeFile {
+  path: string;
+  content: string | null;
+  previous: string | null;
+  editable: boolean;
+}
+
+export interface CodeView {
+  code_version_id: string;
+  version: number;
+  origin: CodeOrigin;
+  previous_version: number | null;
+  files: CodeFile[];
+}
+
+export type RewriteDecision = "kept" | "wrong_result" | "run_error" | "not_faster" | "timeout";
+
+export interface RewriteEvidence {
+  source: string;
+  idea: string;
+  run_error: string | null;
+  equivalence: {
+    equivalent: boolean;
+    schema_diff: string[];
+    only_in_left: number;
+    only_in_right: number;
+  } | null;
+  speed: {
+    baseline_median: number;
+    candidate_median: number;
+    relative_improvement: number;
+    required_improvement: number;
+  } | null;
+}
+
+export interface Rewrite {
+  model_name: string;
+  decision: RewriteDecision;
+  original_sql: string;
+  candidate_sql: string;
+  evidence: RewriteEvidence;
+}
+
+export interface DashboardCard {
+  key: string;
+  title: string;
+  display: string;
+  metric: string;
+  dimension: string | null;
+  sql: string;
+  filters: string[];
+}
+
+export interface Evidence {
+  code_version_id: string;
+  version: number;
+  origin: CodeOrigin;
+  fingerprint: string;
+  passed: boolean;
+  report: ExecutionReport;
+  baseline: ExecutionReport | null;
+  rewrites: Rewrite[];
+  dashboard: DashboardCard[];
+  dashboard_url: string | null;
 }
 
 export interface PullRequestCreate {

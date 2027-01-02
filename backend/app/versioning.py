@@ -16,8 +16,8 @@ class VersionParts(BaseModel):
     report_hash: str
 
     def fingerprint(self) -> str:
-        """TODO: return canonical_json_hash of all parts."""
-        raise NotImplementedError
+        """Identify the exact design, code, tests, batch, run and report under review."""
+        return canonical_json_hash(self)
 
 
 class StaleApprovalError(Exception):
@@ -27,8 +27,7 @@ class StaleApprovalError(Exception):
 
 
 def sha256_bytes(data: bytes) -> str:
-    """TODO: return the hex sha256 digest of data."""
-    raise NotImplementedError
+    return hashlib.sha256(data).hexdigest()
 
 
 def canonical_json_hash(value: Any) -> str:
@@ -38,19 +37,28 @@ def canonical_json_hash(value: Any) -> str:
     content = json.dumps(
         value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
     )
-    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+    return sha256_bytes(content.encode("utf-8"))
 
 
 def hash_file_map(files: Mapping[str, bytes]) -> str:
-    """TODO: order-independent hash of {relative posix path: content}."""
-    raise NotImplementedError
+    """Hash {relative posix path: content} independently of insertion order."""
+    return canonical_json_hash({path: sha256_bytes(content) for path, content in files.items()})
 
 
 def read_tree(root: Path) -> dict[str, bytes]:
-    """TODO: read every file under root into {relative posix path: content}."""
-    raise NotImplementedError
+    """Read every regular file under root, refusing symlinks that could escape it."""
+    files: dict[str, bytes] = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise ValueError("A version tree cannot contain symlinks")
+        if path.is_file():
+            files[path.relative_to(root).as_posix()] = path.read_bytes()
+    return files
 
 
 def assert_approval_matches(approved: VersionParts, current: VersionParts) -> None:
-    """TODO: raise StaleApprovalError listing every part that differs (FR-13)."""
-    raise NotImplementedError
+    """Raise StaleApprovalError naming every part that changed since approval (FR-13)."""
+    before = approved.model_dump()
+    changed = [name for name, value in current.model_dump().items() if before[name] != value]
+    if changed:
+        raise StaleApprovalError(changed)

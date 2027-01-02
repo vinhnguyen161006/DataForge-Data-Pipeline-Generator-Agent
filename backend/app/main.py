@@ -9,7 +9,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.llm import StructuredLLM
-from app.api.routes import auth, batches, exports, health, projects, runs
+from app.api.routes import auth, batches, exports, health, pipelines, projects, runs
 from app.core.config import ApiSettings, get_api_settings
 from app.core.logging import configure_logging
 from app.core.readiness import JobDeliveryStatus
@@ -17,6 +17,7 @@ from app.db.checkpointer import open_postgres_checkpointer
 from app.db.session import make_engine, make_sessionmaker
 from app.graph.builder import PipelineGraph, build_graph
 from app.graph.context import GraphContext, make_graph_context
+from app.retrieval.store import make_example_finder
 from app.services.delivery_lifecycle import (
     observe_delivery,
     stop_delivery,
@@ -99,7 +100,9 @@ def make_lifespan(
                 graph = (graph_builder or build_graph)(checkpointer)
                 llm = make_llm(settings)
                 if context_builder is None:
-                    context = make_graph_context(sessionmaker, llm, settings.optimizer)
+                    context = make_graph_context(
+                        sessionmaker, llm, settings, make_example_finder(settings)
+                    )
                 else:
                     context = context_builder(sessionmaker, llm)
                 app.state.sessionmaker = sessionmaker
@@ -148,6 +151,7 @@ def create_app(
         batches.router,
         runs.router,
         exports.router,
+        pipelines.router,
     ):
         app.include_router(router, prefix="/api")
     return app

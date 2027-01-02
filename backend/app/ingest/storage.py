@@ -124,6 +124,10 @@ class Storage:
         finally:
             partial.unlink(missing_ok=True)
 
+    def write_pointer(self, path: Path, content: bytes) -> None:
+        """Replace a small control file atomically, so readers see the old or the new one."""
+        self._atomic_write(path, content)
+
     def write_manifest(self, project_id: uuid.UUID, batch_id: uuid.UUID, content: bytes) -> None:
         path = self.manifest_path(project_id, batch_id)
         if self.marker_path(project_id, batch_id).exists():

@@ -20,11 +20,17 @@ x-airflow-env: &airflow-env
   AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
   AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@postgres:5432/airflow
   AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api-server:8080/execution/
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
   AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+  DATAFORGE_DATA_ROOT: /data
+  DATAFORGE_BACKEND_URL: http://backend:8000
+  DATAFORGE_SERVICE_TOKEN: ${DATAFORGE_SERVICE_TOKEN}
 
 x-airflow: &airflow
   build: ./airflow
   image: dataforge-airflow:0.1.0
+  user: "10001:0"
+  restart: unless-stopped
   environment: *airflow-env
   volumes:
     - ./airflow/dags:/opt/airflow/dags:ro
@@ -36,6 +42,7 @@ x-airflow: &airflow
 services:
   postgres:
     image: postgres:16.15-bookworm
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -51,6 +58,7 @@ services:
       - "5432:5432"
     networks:
       - default
+      - sandbox
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -58,6 +66,7 @@ services:
 
   qdrant:
     image: qdrant/qdrant:v1.19.1
+    restart: unless-stopped
     volumes:
       - qdrant-data:/qdrant/storage
     ports:
@@ -65,6 +74,7 @@ services:
 
   metabase:
     image: metabase/metabase:v0.63.18.4
+    restart: unless-stopped
     environment:
       MB_DB_TYPE: postgres
       MB_DB_HOST: postgres
@@ -74,6 +84,11 @@ services:
       MB_DB_PASS: ${METABASE_DB_PASSWORD}
     ports:
       - "3000:3000"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:3000/api/health"]
+      start_period: 180s
+      interval: 10s
+      retries: 10
     depends_on:
       postgres:
         condition: service_healthy
@@ -90,14 +105,18 @@ services:
 
   backend:
     <<: *backend-image
+    restart: unless-stopped
     environment:
       <<: *app-db
       DATAFORGE_CHECKPOINT_DATABASE_URL: postgresql://dataforge:${DATAFORGE_APP_PASSWORD}@postgres:5432/dataforge_app
       DATAFORGE_JWT_SECRET: ${DATAFORGE_JWT_SECRET}
       DATAFORGE_GEMINI_API_KEY: ${DATAFORGE_GEMINI_API_KEY}
+      GOOGLE_GEMINI_BASE_URL: ${GOOGLE_GEMINI_BASE_URL:-}
       DATAFORGE_GEMINI_EMBEDDING_MODEL: ${DATAFORGE_GEMINI_EMBEDDING_MODEL}
       DATAFORGE_QDRANT_URL: http://qdrant:6333
       DATAFORGE_GITHUB_TOKEN: ${DATAFORGE_GITHUB_TOKEN}
+      DATAFORGE_SERVICE_TOKEN: ${DATAFORGE_SERVICE_TOKEN}
+      DATAFORGE_CORS_ORIGINS: ${DATAFORGE_CORS_ORIGINS:-["http://localhost:5173"]}
       DATAFORGE_JOB_DELIVERY_ENABLED: ${DATAFORGE_JOB_DELIVERY_ENABLED:-true}
       DATAFORGE_JOB_DELIVERY_INTERVAL_SECONDS: ${DATAFORGE_JOB_DELIVERY_INTERVAL_SECONDS:-2}
       DATAFORGE_JOB_DELIVERY_STARTUP_TIMEOUT_SECONDS: ${DATAFORGE_JOB_DELIVERY_STARTUP_TIMEOUT_SECONDS:-120}
@@ -117,6 +136,7 @@ services:
 
   sandbox-worker:
     <<: *backend-image
+    restart: unless-stopped
     command: python -m worker.main
     stop_grace_period: 30s
     environment:
@@ -143,6 +163,7 @@ services:
 
   publisher:
     <<: *backend-image
+    restart: unless-stopped
     command: python -m worker.publisher_main
     environment:
       <<: *app-db
@@ -150,12 +171,14 @@ services:
       DATAFORGE_METABASE_URL: http://metabase:3000
       DATAFORGE_METABASE_USER: ${METABASE_ADMIN_EMAIL}
       DATAFORGE_METABASE_PASSWORD: ${METABASE_ADMIN_PASSWORD}
+      DATAFORGE_METABASE_PUBLIC_URL: ${METABASE_PUBLIC_URL:-http://localhost:3000}
+      DATAFORGE_METABASE_READER_PASSWORD: ${METABASE_READER_PASSWORD}
     volumes:
       - dataforge-data:/data:ro
     depends_on:
       <<: *after-migrate
       metabase:
-        condition: service_started
+        condition: service_healthy
 
   airflow-init:
     build: ./airflow

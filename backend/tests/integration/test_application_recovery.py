@@ -100,7 +100,12 @@ def startup_apps(
         apps.engines.append(result)
         return result
 
-    def context(factory: async_sessionmaker[AsyncSession], llm: StructuredLLM) -> GraphContext:
+    def context(
+        factory: async_sessionmaker[AsyncSession],
+        llm: StructuredLLM,
+        settings: ApiSettings,
+        *_: object,
+    ) -> GraphContext:
         return GraphContext(
             sessionmaker=factory,
             propose_design=delivery.modeler,

@@ -92,7 +92,7 @@ async def test_success_uses_claimed_attempt_and_plain_profile(harness: Harness) 
 
 
 async def test_unsupported_kind_is_terminal(harness: Harness) -> None:
-    harness.job.kind = "dbt_build"
+    harness.job.kind = "unknown"
     await harness.execute()
     assert harness.fail.await_args is not None
     assert harness.fail.await_args.args[2] == "unsupported_job_kind"

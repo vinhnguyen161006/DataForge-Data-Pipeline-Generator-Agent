@@ -1,0 +1,80 @@
+{
+  "task_id": "oulad_engagement",
+  "dataset": "oulad",
+  "raw_folder": "oulad",
+  "request_text": "For the Open University courses, report the number of enrollments, the withdrawal rate overall and by presentation, the average assessment score by assessment type, and learning-site clicks in total and by day of the presentation.",
+  "clarification": "An enrollment is one student in one module presentation. The withdrawal rate is the share of enrollments with final_result Withdrawn. Average scores exclude banked submissions and missing scores. Rows of studentVle with the same student, site and day are added up. Load every new batch as a full replacement.",
+  "files": [
+    "assessments.csv",
+    "courses.csv",
+    "studentAssessment.csv",
+    "studentInfo.csv",
+    "studentRegistration.csv",
+    "studentVle.csv",
+    "vle.csv"
+  ],
+  "answers": [
+    {
+      "name": "enrollments",
+      "question": "Number of enrollments",
+      "sql": "SELECT count(*) AS enrollments FROM studentInfo"
+    },
+    {
+      "name": "withdrawal_rate",
+      "question": "Withdrawal rate",
+      "sql": "SELECT avg(CASE WHEN final_result = 'Withdrawn' THEN 1.0 ELSE 0.0 END) AS withdrawal_rate FROM studentInfo"
+    },
+    {
+      "name": "withdrawal_rate_by_presentation",
+      "question": "Withdrawal rate by presentation",
+      "sql": "SELECT code_presentation, avg(CASE WHEN final_result = 'Withdrawn' THEN 1.0 ELSE 0.0 END) AS withdrawal_rate FROM studentInfo GROUP BY code_presentation"
+    },
+    {
+      "name": "average_score_by_type",
+      "question": "Average score by assessment type, without banked submissions",
+      "sql": "SELECT assessment_type, avg(score::DOUBLE) AS average_score FROM studentAssessment JOIN assessments USING (id_assessment) WHERE is_banked = '0' AND score <> '' GROUP BY assessment_type"
+    },
+    {
+      "name": "clicks",
+      "question": "Clicks in total",
+      "sql": "SELECT sum(sum_click::BIGINT) AS clicks FROM studentVle"
+    },
+    {
+      "name": "clicks_by_day",
+      "question": "Clicks by day of the presentation",
+      "sql": "SELECT date::INTEGER AS day, sum(sum_click::BIGINT) AS clicks FROM studentVle GROUP BY 1"
+    }
+  ],
+  "fault_sample": {
+    "studentVle.csv": 200000
+  },
+  "faults": {
+    "null_key": {
+      "file": "studentInfo.csv",
+      "column": "id_student"
+    },
+    "duplicate_key": {
+      "file": "studentInfo.csv",
+      "column": "id_student"
+    },
+    "orphan_child": {
+      "file": "studentAssessment.csv",
+      "column": "id_assessment",
+      "value": "99999999"
+    },
+    "unknown_status": {
+      "file": "studentInfo.csv",
+      "column": "final_result",
+      "value": "Deferred"
+    },
+    "bad_date": {
+      "file": "studentRegistration.csv",
+      "column": "date_registration",
+      "value": "2013-10-01"
+    },
+    "negative_amount": {
+      "file": "studentAssessment.csv",
+      "column": "score"
+    }
+  }
+}
