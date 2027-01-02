@@ -8,6 +8,13 @@ from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
 
+GEMINI_TIMEOUT_MS = 600_000
+
+
+def gemini_client(api_key: str) -> genai.Client:
+    """Bound every request, because the SDK waits forever by default and a run holds its lock."""
+    return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
+
 
 def inline_schema(node: Any, definitions: dict[str, Any]) -> Any:
     """Replace every `$ref` by its definition; the agent schemas are not recursive.
@@ -64,7 +71,7 @@ class StructuredLLM:
             f"required field and no other field names:\n{json.dumps(full_schema)}"
         )
 
-        async with genai.Client(api_key=self.api_key).aio as client:
+        async with gemini_client(self.api_key).aio as client:
             for attempt in range(self.max_validation_retries + 1):
                 self.usage.calls += 1
 

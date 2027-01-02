@@ -24,11 +24,10 @@ from app.graph.interrupts import (
 )
 from app.graph.jobs import consumed, enqueue_job, wait_for_job
 from app.graph.state import PipelineState
+from app.jobs.kinds import DBT_BUILD_JOB_KIND, PROFILE_JOB_KIND
 from app.jobs.reports import ExecutionReportData, build_failure
 from app.profiler.schemas import DataProfile
 
-PROFILE_JOB_KIND = "profile"
-DBT_BUILD_JOB_KIND = "dbt_build"
 BUILD_JOB_KEY_PREFIX = f"{DBT_BUILD_JOB_KIND}:"
 
 

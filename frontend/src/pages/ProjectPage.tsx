@@ -2,11 +2,10 @@ import { useState } from "react";
 import type { RunStatus } from "../api/types";
 import { LoadError } from "../components/workspace/LoadError";
 import { TeamSection } from "../components/workspace/TeamSection";
+import { formatDateTime, shortId } from "../format";
 import { useProject, useProjects } from "../hooks/useProjects";
 import { discardDraft, forgetRun, type SavedRun, type UploadDraft, useProgress } from "../progress";
 import { navigate } from "../router";
-
-const SHORT_ID_LENGTH = 8;
 
 type Tone = "run" | "warn" | "ok" | "bad" | "muted";
 
@@ -27,15 +26,7 @@ const AWAITING: ReadonlySet<RunStatus> = new Set<RunStatus>([
 ]);
 
 function formatWhen(iso: string | null): string {
-  if (!iso) {
-    return "Not opened yet";
-  }
-  return new Date(iso).toLocaleString([], {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return iso ? formatDateTime(iso) : "Not opened yet";
 }
 
 function stageOf(run: SavedRun): { label: string; tone: Tone } {
@@ -77,7 +68,7 @@ function RunRow({ run, unsent }: { run: SavedRun; unsent: boolean }) {
     <tr>
       <td>
         <div className="lp-mono ws-strong">
-          {run.runId.slice(0, SHORT_ID_LENGTH)}
+          {shortId(run.runId)}
           {unsent && <span className="pj-unsent">Unsent work</span>}
         </div>
         <div className="ws-sub pj-request">{run.requestText || "Opened from a link"}</div>

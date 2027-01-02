@@ -1,17 +1,11 @@
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import (
-    CurrentUserDep,
-    SessionDep,
-    require_project_member,
-    require_role,
-)
+from app.api.deps import CurrentUserDep, EngineerDep, ProjectMemberDep, SessionDep
 from app.api.schemas import (
     ApprovalHistoryOut,
     MemberAdd,
@@ -19,6 +13,7 @@ from app.api.schemas import (
     ProjectCreate,
     ProjectOut,
 )
+from app.db.errors import violates_unique
 from app.db.models import (
     Approval,
     Project,
@@ -29,16 +24,6 @@ from app.db.models import (
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
-
-EngineerDep = Annotated[
-    User,
-    Depends(require_role(ProjectRole.ENGINEER)),
-]
-
-ProjectMemberDep = Annotated[
-    User,
-    Depends(require_project_member),
-]
 
 
 @router.get("", response_model=list[ProjectOut])
@@ -126,7 +111,7 @@ async def create_project(
     except IntegrityError as exc:
         await session.rollback()
 
-        if _is_duplicate_slug(exc):
+        if violates_unique(exc, "uq_projects_slug"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Project slug already exists",
@@ -302,12 +287,3 @@ async def approval_history(
         )
         for approval in approvals
     ]
-
-
-def _is_duplicate_slug(exc: IntegrityError) -> bool:
-    """Identify the project slug unique violation from asyncpg."""
-    driver_error = getattr(exc.orig, "__cause__", None)
-    return (
-        getattr(driver_error, "sqlstate", None) == "23505"
-        and getattr(driver_error, "constraint_name", None) == "uq_projects_slug"
-    )

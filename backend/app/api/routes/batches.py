@@ -1,21 +1,13 @@
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, UploadFile
 
-from app.api.deps import SessionDep, require_role
+from app.api.deps import EngineerDep, SessionDep, get_storage
 from app.api.schemas import BatchCreate, BatchOut, ReadConfigConfirm, SourceFileOut
 from app.core.config import get_api_settings
-from app.db.models import ProjectRole, User
-from app.ingest.storage import Storage
 from app.services import batches
 
 router = APIRouter(prefix="/projects/{project_id}/batches", tags=["batches"])
-EngineerDep = Annotated[User, Depends(require_role(ProjectRole.ENGINEER))]
-
-
-def get_storage() -> Storage:
-    return Storage(get_api_settings().storage_root)
 
 
 @router.post("", response_model=BatchOut)

@@ -23,6 +23,7 @@ import type {
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_CONFLICT = 409;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -32,6 +33,10 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
   }
+}
+
+export function isConflict(caught: unknown): boolean {
+  return caught instanceof ApiError && caught.status === HTTP_CONFLICT;
 }
 
 interface ValidationIssue {

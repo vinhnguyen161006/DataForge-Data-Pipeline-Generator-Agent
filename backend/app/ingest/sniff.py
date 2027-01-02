@@ -1,8 +1,9 @@
 import codecs
 import csv
 import sys
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -83,22 +84,27 @@ def detect_encoding(path: Path) -> tuple[str, list[str]]:
     return "utf-8", []
 
 
+def _read_rows(stream: TextIO, config: CsvReadConfig) -> Iterator[list[str]]:
+    reader = csv.reader(
+        stream,
+        delimiter=config.delimiter,
+        quotechar=config.quote or None,
+        quoting=csv.QUOTE_MINIMAL if config.quote else csv.QUOTE_NONE,
+        doublequote=config.escape == config.quote,
+        escapechar=(config.escape or None) if config.escape != config.quote else None,
+        strict=True,
+    )
+    for _ in range(config.skip_rows):
+        next(reader, None)
+    return reader
+
+
 def detect_null_tokens(path: Path, config: CsvReadConfig) -> list[str]:
     """Return common null tokens that occur in the CSV sample."""
     candidates = ["", "NULL", "null", "NA", "N/A", "?", "None", "none"]
     found: list[str] = []
     with path.open("r", encoding=config.encoding, newline="") as stream:
-        reader = csv.reader(
-            stream,
-            delimiter=config.delimiter,
-            quotechar=config.quote or None,
-            quoting=csv.QUOTE_MINIMAL if config.quote else csv.QUOTE_NONE,
-            doublequote=config.escape == config.quote,
-            escapechar=(config.escape or None) if config.escape != config.quote else None,
-            strict=True,
-        )
-        for _ in range(config.skip_rows):
-            next(reader, None)
+        reader = _read_rows(stream, config)
         for row_index, row in enumerate(reader):
             if row_index >= 10_000:
                 break
@@ -200,17 +206,7 @@ def _read_preview(
     path: Path, config: CsvReadConfig, preview_rows: int
 ) -> tuple[list[str], list[list[str | None]]]:
     with path.open("r", encoding=config.encoding, newline="") as stream:
-        reader = csv.reader(
-            stream,
-            delimiter=config.delimiter,
-            quotechar=config.quote or None,
-            quoting=csv.QUOTE_MINIMAL if config.quote else csv.QUOTE_NONE,
-            doublequote=config.escape == config.quote,
-            escapechar=(config.escape or None) if config.escape != config.quote else None,
-            strict=True,
-        )
-        for _ in range(config.skip_rows):
-            next(reader, None)
+        reader = _read_rows(stream, config)
         first_row = next(reader, None)
         if first_row is None:
             return [], []

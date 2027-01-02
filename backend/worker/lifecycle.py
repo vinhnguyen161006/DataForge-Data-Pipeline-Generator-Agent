@@ -13,8 +13,9 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.jobs import queue
+from app.jobs.kinds import BENCHMARK_JOB_KIND, DBT_BUILD_JOB_KIND, PROFILE_JOB_KIND
 from app.services.batches import BatchError
-from worker.build_preparation import BENCHMARK_KIND, BUILD_KIND, prepare_sandbox_job
+from worker.build_preparation import prepare_sandbox_job
 from worker.build_runner import BuildExecutionError, run_dbt_build, run_rewrite_benchmark
 from worker.duckdb_runtime import DuckDBLimits
 from worker.profile_preparation import prepare_profile_job
@@ -106,13 +107,14 @@ class OwnedAttempt:
             "attempt": self.job.attempts,
         }
         async with self.factory() as session:
-            if self.job.kind == "profile":
+            if self.job.kind == PROFILE_JOB_KIND:
                 return partial(
                     run_profile, await prepare_profile_job(session, self.storage, **owned)
                 )
-            runner = {BUILD_KIND: run_dbt_build, BENCHMARK_KIND: run_rewrite_benchmark}.get(
-                self.job.kind
-            )
+            runner = {
+                DBT_BUILD_JOB_KIND: run_dbt_build,
+                BENCHMARK_JOB_KIND: run_rewrite_benchmark,
+            }.get(self.job.kind)
             if runner is None:
                 raise UnsupportedJobError(self.job.kind)
             return partial(runner, await prepare_sandbox_job(session, self.storage, **owned))

@@ -7,7 +7,7 @@ from app.core.config import get_api_settings
 from app.profiler.schemas import DataProfile
 
 profile_path = (
-    Path(__file__).resolve().parents[3]
+    Path(__file__).resolve().parents[2]
     / "eval"
     / "golden"
     / "tpch_sf1"

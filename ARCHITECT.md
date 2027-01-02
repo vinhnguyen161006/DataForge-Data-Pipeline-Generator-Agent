@@ -16,6 +16,7 @@ Tài liệu này ghi các quy tắc **ranh giới** mà code phải tuân theo v
 
 ```
 main ──> api, services, graph, agents.llm, retrieval (Qdrant)
+retrieval ──> agents.llm (dùng chung cấu hình client Gemini)
 api ──> services, graph, export, metabase.cards
 services ──> graph, export, codegen, metabase.cards, jobs
 graph ──> agents ──> (Gemini)
@@ -31,7 +32,7 @@ airflow ──> api (HTTP, service token) và volume dùng chung; không import 
 Để dễ đọc, sơ đồ bỏ qua `app.db`, `app.core`, `app.ingest` và các file `schemas.py`.
 
 - `services` và `graph` import lẫn nhau ở mức package nhưng không tạo vòng: `services.approvals`, `services.batches` và `services.pipelines` **không import** `app.graph`. Chỉ các module này được `graph` và `worker` dùng.
-- `worker` **không import** `app.graph`, kể cả gián tiếp. Thứ cả hai bên cần nằm ở `app.jobs`: `kinds.py` giữ tên job của publisher, `reports.py` giữ định dạng báo cáo và `build_failure` kết luận một bản build đạt hay không. `tests/unit/test_process_boundaries.py` kiểm tra hai tiến trình worker không nạp graph, agent hay thư viện Gemini.
+- `worker` **không import** `app.graph`, kể cả gián tiếp. Thứ cả hai bên cần nằm ở `app.jobs`: `kinds.py` giữ tên mọi loại job, `reports.py` giữ định dạng báo cáo và `build_failure` kết luận một bản build đạt hay không. `tests/unit/test_process_boundaries.py` kiểm tra hai tiến trình worker không nạp graph, agent hay thư viện Gemini.
 - `profiler`, `compare`, `optimizer.judge`, `codegen`, `publisher`, `metabase`, `worker` **không import** `app.agents` (trừ `app.agents.schemas`).
 - Về dữ liệu nguồn, `app.agents` chỉ nhận `DataProfile` (thống kê và vài giá trị mẫu mỗi cột); không bao giờ nhận đường dẫn file hay bảng dữ liệu. Thông báo lỗi gửi lại cho Codegen phải qua `without_data_values`.
 - `app.graph.builder.build_graph` không import FastAPI; test, worker và eval có thể dựng graph với `InMemorySaver`.

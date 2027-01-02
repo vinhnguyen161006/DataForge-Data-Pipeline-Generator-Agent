@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { BuildAttempt, ExecutionReport } from "../../api/types";
-import { formatBytes, formatClock, formatCount, formatSeconds } from "../../format";
+import { formatBytes, formatClock, formatCount, formatSeconds, plural } from "../../format";
 
 const MODEL_PASSED = "success";
 const TEST_PASSED = "pass";
@@ -14,10 +14,6 @@ interface LogEntry {
   at: string;
   text: string;
   tone: Tone;
-}
-
-function counted(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 function failedModels(report: ExecutionReport): number {
@@ -54,8 +50,8 @@ function outcomeText(attempt: BuildAttempt): { text: string; tone: Tone } {
     return { text: `v${attempt.version}: the sandbox job did not finish`, tone: "bad" };
   }
   if (buildPassed(report)) {
-    const models = counted(report.models.length, "model");
-    const tests = counted(report.tests.length, "test");
+    const models = plural(report.models.length, "model");
+    const tests = plural(report.tests.length, "test");
     return {
       text: `v${attempt.version} built in ${formatSeconds(report.total_seconds)}: ${models}, ${tests} passed`,
       tone: "ok",
@@ -65,7 +61,7 @@ function outcomeText(attempt: BuildAttempt): { text: string; tone: Tone } {
     return { text: `v${attempt.version}: dbt compile failed`, tone: "bad" };
   }
   return {
-    text: `v${attempt.version} failed: ${counted(failedModels(report), "model")} and ${counted(failedTests(report), "test")} did not pass`,
+    text: `v${attempt.version} failed: ${plural(failedModels(report), "model")} and ${plural(failedTests(report), "test")} did not pass`,
     tone: "bad",
   };
 }

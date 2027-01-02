@@ -1,8 +1,6 @@
 from app.ingest.sniff import CsvReadConfig
 from app.profiler.profile import table_name_for
 
-LINEAGE_COLUMNS = ("_batch_id", "_source_file", "_row_number", "_loaded_at")
-
 
 def bronze_model_name(filename: str) -> str:
     """Match the table names the profiler shows to the Modeler and to Codegen."""

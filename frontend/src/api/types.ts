@@ -11,11 +11,6 @@ export type RunStatus =
   | "published"
   | "failed";
 
-export interface RegisterRequest {
-  email: string;
-  password: string;
-}
-
 export interface TokenResponse {
   access_token: string;
   token_type: "bearer";
@@ -89,11 +84,6 @@ export interface ApprovalHistory {
   comment: string | null;
   created_at: string;
   review_note: string | null;
-}
-
-export interface RunCreate {
-  batch_id: string;
-  request_text: string;
 }
 
 export interface Run {

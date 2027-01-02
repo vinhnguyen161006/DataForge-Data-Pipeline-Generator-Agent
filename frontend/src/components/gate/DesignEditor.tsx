@@ -11,6 +11,7 @@ import type {
   MetricDefinition,
   RelationshipDefinition,
 } from "../../api/types";
+import { paramsToText, textToParams } from "./constraintParams";
 import { ListEditor, ListField, SelectField, TextField } from "./fields";
 
 const KEY_KINDS = ["primary", "business", "composite"] as const;
@@ -135,24 +136,6 @@ function Section({
       </legend>
       {children}
     </fieldset>
-  );
-}
-
-function paramsToText(params: Constraint["params"]): string[] {
-  return Object.entries(params).map(([name, value]) =>
-    Array.isArray(value) ? `${name}=${value.join("|")}` : `${name}=${value}`,
-  );
-}
-
-function textToParams(lines: string[]): Constraint["params"] {
-  return Object.fromEntries(
-    lines
-      .filter((line) => line.includes("="))
-      .map((line) => {
-        const [name, ...rest] = line.split("=");
-        const value = rest.join("=");
-        return [name.trim(), value.includes("|") ? value.split("|") : value];
-      }),
   );
 }
 

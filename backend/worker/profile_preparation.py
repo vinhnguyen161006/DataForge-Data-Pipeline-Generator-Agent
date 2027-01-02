@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from app.db.models import Job, JobQueue, JobStatus, PipelineRun
 from app.ingest.sniff import CsvReadConfig
+from app.jobs.kinds import PROFILE_JOB_KIND
 from app.jobs.profile import ProfileJobPayload
 from app.jobs.queue import JobOwnershipLostError
 from app.services.batches import assert_batch_ready
@@ -75,7 +76,7 @@ async def prepare_profile_job(
         select(Job).where(
             Job.id == job_id,
             Job.queue == JobQueue.SANDBOX,
-            Job.kind == "profile",
+            Job.kind == PROFILE_JOB_KIND,
             Job.status == JobStatus.RUNNING,
             Job.locked_by == worker_id,
             Job.attempts == attempt,

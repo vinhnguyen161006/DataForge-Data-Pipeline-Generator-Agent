@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import type { CodeFile, CodeView } from "../../api/types";
+import { formatDateTime } from "../../format";
 import type { CodeEdits } from "../../hooks/useCodeEdits";
-import { formatSavedAt } from "../../hooks/useRunWork";
 import { LoadError } from "../workspace/LoadError";
 
 const CodeDiff = lazy(() => import("./CodeDiff"));
@@ -57,7 +57,7 @@ function EditBar({ work }: { work: CodeEdits }) {
     <div className="cg-edit-bar">
       <span className="cg-edit-text">
         {work.count} edited file{work.count === 1 ? "" : "s"}
-        {work.restoredAt && `, restored from ${formatSavedAt(work.restoredAt)}`}. Saving creates a
+        {work.restoredAt && `, restored from ${formatDateTime(work.restoredAt)}`}. Saving creates a
         new version that is built, tested and reviewed again.
       </span>
       <div className="gt-review-actions">

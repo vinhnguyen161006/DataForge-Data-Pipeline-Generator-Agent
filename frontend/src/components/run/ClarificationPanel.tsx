@@ -1,11 +1,11 @@
 import { type SubmitEvent, useState } from "react";
-import { ApiError, answerClarifications } from "../../api/client";
+import { answerClarifications, isConflict } from "../../api/client";
 import type { ClarificationQuestion, Run } from "../../api/types";
-import { formatSavedAt, useRunWork } from "../../hooks/useRunWork";
+import { formatDateTime } from "../../format";
+import { useRunWork } from "../../hooks/useRunWork";
 import { LoadError } from "../workspace/LoadError";
 
 const OTHER = "__other__";
-const HTTP_CONFLICT = 409;
 const NO_PREFERENCE = "No preference. Use the most complete reasonable option.";
 
 interface Draft {
@@ -142,7 +142,7 @@ export function ClarificationPanel({
       onAnswered(next);
     } catch (caught) {
       setBusy(false);
-      if (caught instanceof ApiError && caught.status === HTTP_CONFLICT) {
+      if (isConflict(caught)) {
         onStale();
         return;
       }
@@ -162,7 +162,7 @@ export function ClarificationPanel({
       </div>
       {work.restoredAt && (
         <div className="ws-banner notice">
-          Your unsent answers from {formatSavedAt(work.restoredAt)} were restored.
+          Your unsent answers from {formatDateTime(work.restoredAt)} were restored.
         </div>
       )}
       {!canAnswer && (

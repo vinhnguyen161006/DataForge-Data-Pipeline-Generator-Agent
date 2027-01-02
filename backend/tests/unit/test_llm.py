@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pydantic import BaseModel, Field, ValidationError
 
-from app.agents.llm import StructuredLLM, inline_schema
+from app.agents.llm import GEMINI_TIMEOUT_MS, StructuredLLM, inline_schema
 from app.agents.schemas import ModelerOutput
 
 
@@ -230,3 +230,13 @@ def test_sent_schema_has_no_references() -> None:
     assert "$defs" not in inlined
     question = inlined["properties"]["questions"]["items"]
     assert set(question["required"]) == {"topic", "question", "why"}
+
+
+async def test_requests_are_bounded_by_a_timeout() -> None:
+    """Without one the SDK waits forever and the run keeps its lock."""
+    with (
+        patch("app.agents.llm.genai.Client", side_effect=ConnectionError) as factory,
+        pytest.raises(ConnectionError),
+    ):
+        await make_llm().generate(system="s", prompt="p", schema=TableDesign)
+    assert factory.call_args.kwargs["http_options"].timeout == GEMINI_TIMEOUT_MS

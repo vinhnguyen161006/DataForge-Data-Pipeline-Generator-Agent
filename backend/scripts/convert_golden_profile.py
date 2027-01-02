@@ -11,7 +11,7 @@ from app.profiler.schemas import (
 
 
 def main() -> None:
-    project_root = Path(__file__).resolve().parents[3]
+    project_root = Path(__file__).resolve().parents[2]
     report_path = project_root / "eval" / "golden" / "tpch_sf1" / "metadata" / "profile_report.json"
 
     report = json.loads(report_path.read_text(encoding="utf-8"))

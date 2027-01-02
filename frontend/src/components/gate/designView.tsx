@@ -21,7 +21,7 @@ export interface Entity {
   fields: { name: string; role: string; note: string }[];
 }
 
-const CARD_LABEL: Record<CardSpec["type"], string> = {
+export const CARD_LABEL: Record<CardSpec["type"], string> = {
   kpi: "KPI",
   line: "Line",
   bar: "Bar",

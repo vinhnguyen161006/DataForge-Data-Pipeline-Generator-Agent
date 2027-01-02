@@ -1,6 +1,7 @@
 import { ApiError } from "../../api/client";
 import type { ApprovalHistory } from "../../api/types";
-import { formatSavedAt, useRunWork } from "../../hooks/useRunWork";
+import { formatDateTime } from "../../format";
+import { useRunWork } from "../../hooks/useRunWork";
 import { LoadError } from "../workspace/LoadError";
 
 export interface ReviewCopy {
@@ -196,7 +197,7 @@ export function ReviewCard({
           {history.map((entry) => (
             <span key={entry.id}>
               {entry.decision === "approved" ? "Approved" : "Returned"} &middot;{" "}
-              {formatSavedAt(entry.created_at)}
+              {formatDateTime(entry.created_at)}
               {entry.review_note && <> &middot; {entry.review_note}</>}
               {entry.comment && <> &mdash; &ldquo;{entry.comment}&rdquo;</>}
             </span>

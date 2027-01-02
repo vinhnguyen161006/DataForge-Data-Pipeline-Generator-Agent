@@ -1,20 +1,16 @@
 import { useState } from "react";
-import { ApiError, decideDesign } from "../api/client";
+import { decideDesign, isConflict } from "../api/client";
 import type { DataDesign, DesignDecision, PendingDesignGate, Run } from "../api/types";
 import { DesignEditor } from "../components/gate/DesignEditor";
 import { ConstraintList, DecisionList, EntityPanel } from "../components/gate/DesignOverview";
 import { openQuestionsOf } from "../components/gate/designView";
 import { DESIGN_REVIEW, ReviewCard } from "../components/gate/ReviewCard";
 import { validateDesign } from "../components/gate/validateDesign";
+import { LoadError } from "../components/workspace/LoadError";
+import { formatDateTime, plural } from "../format";
 import { useApprovalHistory } from "../hooks/useApprovalHistory";
-import { formatSavedAt, useRunWork } from "../hooks/useRunWork";
+import { useRunWork } from "../hooks/useRunWork";
 import { clearWork } from "../progress";
-
-const HTTP_CONFLICT = 409;
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
 
 function OpenQuestions({ design }: { design: DataDesign }) {
   const questions = openQuestionsOf(design);
@@ -93,7 +89,7 @@ export function DesignGatePage({
     isDesignDraft,
     noDraft,
   );
-  const history = useApprovalHistory(projectId, runId, "design");
+  const { history, error: historyError } = useApprovalHistory(projectId, runId, "design");
   const draft = work.value;
   const setDraft = work.setValue;
   const [busy, setBusy] = useState(false);
@@ -116,7 +112,7 @@ export function DesignGatePage({
       onDecided(next);
     } catch (caught) {
       setBusy(false);
-      if (caught instanceof ApiError && caught.status === HTTP_CONFLICT) {
+      if (isConflict(caught)) {
         onStale();
         return;
       }
@@ -137,7 +133,7 @@ export function DesignGatePage({
 
       {work.restoredAt && draft !== null && (
         <div className="ws-banner notice">
-          Your unsent edits from {formatSavedAt(work.restoredAt)} were restored. Approve them or
+          Your unsent edits from {formatDateTime(work.restoredAt)} were restored. Approve them or
           discard them.
         </div>
       )}
@@ -149,6 +145,8 @@ export function DesignGatePage({
           {open > 0 && ` ${plural(open, "open question")} to resolve.`}
         </span>
       </div>
+
+      {historyError !== null && <LoadError error={historyError} />}
 
       <div className="gt-columns">
         <EntityPanel key={pending.design_version_id} design={design} />

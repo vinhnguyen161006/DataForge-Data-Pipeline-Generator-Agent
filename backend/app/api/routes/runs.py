@@ -2,12 +2,12 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import Field
 from sqlalchemy import select
 
 from app.agents.schemas import GeneratedFile
-from app.api.deps import SessionDep, require_project_member, require_role
+from app.api.deps import EngineerDep, ProjectMemberDep, ReviewerDep, SessionDep, get_storage
 from app.api.run_views import run_out
 from app.api.schemas import (
     ClarificationAnswers,
@@ -20,8 +20,7 @@ from app.api.schemas import (
     RunCreate,
     RunOut,
 )
-from app.core.config import get_api_settings
-from app.db.models import Batch, PipelineRun, ProjectRole, RunStatus, User
+from app.db.models import PipelineRun, RunStatus
 from app.graph.interrupts import (
     ClarificationAnswer,
     ClarificationReply,
@@ -31,7 +30,6 @@ from app.graph.interrupts import (
 )
 from app.graph.release_nodes import edited_code
 from app.graph.state import PipelineState
-from app.ingest.storage import Storage
 from app.services import batches as batch_service
 from app.services import builds as build_service
 from app.services import code_review
@@ -39,10 +37,6 @@ from app.services import runs as run_service
 from app.services.run_lock import RunBusyError
 
 router = APIRouter(prefix="/projects/{project_id}/runs", tags=["runs"])
-
-EngineerDep = Annotated[User, Depends(require_role(ProjectRole.ENGINEER))]
-ReviewerDep = Annotated[User, Depends(require_role(ProjectRole.REVIEWER))]
-ProjectMemberDep = Annotated[User, Depends(require_project_member)]
 
 
 @router.post("", response_model=RunOut)
@@ -55,10 +49,9 @@ async def create_run(
     session: SessionDep,
 ) -> RunOut:
     """Commit a run for a verified snapshot before scheduling graph execution."""
-    storage = Storage(get_api_settings().storage_root)
     try:
         await batch_service.assert_batch_ready(
-            session, storage, project_id=project_id, batch_id=body.batch_id
+            session, get_storage(), project_id=project_id, batch_id=body.batch_id
         )
         factory = request.app.state.sessionmaker
         graph = request.app.state.graph
@@ -374,27 +367,6 @@ async def _reopen(
         run_service.drive_run, state.sessionmaker, state.graph, state.graph_context, run_id
     )
     return run_out(run)
-
-
-async def _get_project_batch(
-    session: SessionDep,
-    project_id: uuid.UUID,
-    batch_id: uuid.UUID,
-) -> Batch:
-    batch = await session.scalar(
-        select(Batch).where(
-            Batch.id == batch_id,
-            Batch.project_id == project_id,
-        )
-    )
-
-    if batch is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Batch not found in this project",
-        )
-
-    return batch
 
 
 async def _get_project_run(

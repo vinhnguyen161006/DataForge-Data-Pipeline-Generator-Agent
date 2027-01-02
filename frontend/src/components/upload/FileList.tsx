@@ -1,13 +1,9 @@
 import type { ReactNode } from "react";
-import { formatBytes } from "../../format";
+import { formatBytes, plural } from "../../format";
 import type { FileEntry } from "../../hooks/useBatchUpload";
 import { describeError } from "../workspace/LoadError";
 
 type Tone = "muted" | "run" | "warn" | "ok" | "bad";
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
 
 function statusLine(entry: FileEntry): { tone: Tone; text: ReactNode } {
   const columns = entry.source ? plural(entry.source.columns.length, "column") : "";

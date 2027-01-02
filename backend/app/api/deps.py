@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import get_api_settings
 from app.core.security import decode_access_token
 from app.db.models import ProjectMember, ProjectRole, User
+from app.ingest.storage import Storage
 
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl="api/auth/token",
@@ -19,14 +20,18 @@ oauth2_scheme = OAuth2PasswordBearer(
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    """Provide a request session and close it after dependency use."""
+    """Provide a request session, closed when the handler returns.
+
+    The default scope would keep it open until background tasks end, and those drive the
+    graph for minutes.
+    """
     factory: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
 
     async with factory() as session:
         yield session
 
 
-SessionDep = Annotated[AsyncSession, Depends(get_session)]
+SessionDep = Annotated[AsyncSession, Depends(get_session, scope="function")]
 
 
 async def get_current_user(
@@ -119,3 +124,12 @@ async def require_project_member(
         )
 
     return user
+
+
+EngineerDep = Annotated[User, Depends(require_role(ProjectRole.ENGINEER))]
+ReviewerDep = Annotated[User, Depends(require_role(ProjectRole.REVIEWER))]
+ProjectMemberDep = Annotated[User, Depends(require_project_member)]
+
+
+def get_storage() -> Storage:
+    return Storage(get_api_settings().storage_root)

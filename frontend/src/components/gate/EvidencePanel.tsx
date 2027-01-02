@@ -7,6 +7,7 @@ import type {
 } from "../../api/types";
 import { formatCount, formatPercent, formatSeconds } from "../../format";
 import { failedTests, Measured } from "../run/BuildLog";
+import { CARD_LABEL } from "./designView";
 
 const DECISION: Record<RewriteDecision, { label: string; tone: string }> = {
   kept: { label: "Kept", tone: "ok" },
@@ -16,15 +17,7 @@ const DECISION: Record<RewriteDecision, { label: string; tone: string }> = {
   timeout: { label: "Rejected: timed out", tone: "warn" },
 };
 
-const CARD_TYPE: Record<string, string> = {
-  kpi: "KPI",
-  line: "Line",
-  bar: "Bar",
-  combo: "Combo",
-  heatmap: "Heatmap",
-  table: "Table",
-  scatter: "Scatter",
-};
+const CARD_TYPE: Record<string, string> = CARD_LABEL;
 
 function named(...names: (string | null)[]): string {
   return names.filter(Boolean).join(", ");

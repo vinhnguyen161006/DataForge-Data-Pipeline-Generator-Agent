@@ -1,17 +1,15 @@
 import uuid
-from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Response
 
-from app.api.deps import SessionDep, require_project_member, require_role
+from app.api.deps import EngineerDep, ProjectMemberDep, SessionDep, get_storage
 from app.api.schemas import PullRequestCreate, PullRequestOut
 from app.core.config import get_api_settings
-from app.db.models import PipelineRun, ProjectRole, User
+from app.db.models import PipelineRun
 from app.export.bundle import build_zip
 from app.export.github_pr import PullRequestError, PullRequestTarget
 from app.export.github_pr import open_pull_request as send_pull_request
-from app.ingest.storage import Storage
 from app.services.approvals import ApprovalNotAllowedError
 from app.services.exports import Export, approved_export
 from app.versioning import StaleApprovalError
@@ -24,7 +22,7 @@ async def load_export(project_id: uuid.UUID, run_id: uuid.UUID, session: Session
     if run is None or run.project_id != project_id:
         raise HTTPException(status_code=404, detail="Run not found in this project")
     try:
-        return await approved_export(session, Storage(get_api_settings().storage_root), run_id)
+        return await approved_export(session, get_storage(), run_id)
     except (ApprovalNotAllowedError, StaleApprovalError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -34,7 +32,7 @@ async def download_zip(
     project_id: uuid.UUID,
     run_id: uuid.UUID,
     session: SessionDep,
-    _member: Annotated[User, Depends(require_project_member)],
+    _member: ProjectMemberDep,
 ) -> Response:
     """Download the deterministic ZIP of the approved version (FR-18)."""
     export = await load_export(project_id, run_id, session)
@@ -51,7 +49,7 @@ async def open_pull_request(
     run_id: uuid.UUID,
     body: PullRequestCreate,
     session: SessionDep,
-    _engineer: Annotated[User, Depends(require_role(ProjectRole.ENGINEER))],
+    _engineer: EngineerDep,
 ) -> PullRequestOut:
     """Open a pull request with the same files as the ZIP; it is never merged here (FR-19)."""
     token = get_api_settings().github_token.get_secret_value()
