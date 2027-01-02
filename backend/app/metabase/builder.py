@@ -8,7 +8,8 @@ from app.agents.schemas import DataDesign
 from app.db.models import MetabaseObject
 from app.metabase.cards import CardQuery, Catalog, card_query, metabase_payload
 from app.metabase.client import MetabaseClient
-from app.metabase.layout import dashcards, parameters
+from app.metabase.layout import dashboard_body
+from app.metabase.pages import dashboard_pages
 from app.versioning import canonical_json_hash
 
 CARD = "card"
@@ -122,18 +123,16 @@ async def build_dashboard(
         key=DASHBOARD_KEY,
         spec={"name": project_name},
     )
-    filters = [name for query in queries for name in query.filters]
     await client.save(
         DASHBOARD,
         dashboard_id,
-        {
-            "parameters": parameters(list(dict.fromkeys(filters))),
-            "dashcards": dashcards(
-                [query.model_dump() for query in queries],
-                card_ids,
-                await client.dashboard_cards(dashboard_id),
-            ),
-        },
+        dashboard_body(
+            [query.model_dump() for query in queries],
+            card_ids,
+            dashboard_pages(design),
+            tab_ids=await client.dashboard_tabs(dashboard_id),
+            dashcard_ids=await client.dashboard_cards(dashboard_id),
+        ),
     )
     await _archive_removed_cards(factory, client, project_id, {query.key for query in queries})
     return client.dashboard_url(dashboard_id)

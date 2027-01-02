@@ -16,7 +16,19 @@ const DECISION: Record<RewriteDecision, { label: string; tone: string }> = {
   timeout: { label: "Rejected: timed out", tone: "warn" },
 };
 
-const CARD_TYPE: Record<string, string> = { scalar: "KPI", line: "Line", bar: "Bar" };
+const CARD_TYPE: Record<string, string> = {
+  kpi: "KPI",
+  line: "Line",
+  bar: "Bar",
+  combo: "Combo",
+  heatmap: "Heatmap",
+  table: "Table",
+  scatter: "Scatter",
+};
+
+function named(...names: (string | null)[]): string {
+  return names.filter(Boolean).join(", ");
+}
 
 function reasonOf(rewrite: Rewrite): string {
   const { equivalence, run_error, speed } = rewrite.evidence;
@@ -155,6 +167,7 @@ function DashboardTable({ cards }: { cards: DashboardCard[] }) {
       <table className="rn-table cg-wrap">
         <thead>
           <tr>
+            <th scope="col">Page</th>
             <th scope="col">Card</th>
             <th scope="col">Type</th>
             <th scope="col">Metric</th>
@@ -165,6 +178,7 @@ function DashboardTable({ cards }: { cards: DashboardCard[] }) {
         <tbody>
           {cards.map((card) => (
             <tr key={card.key}>
+              <td className="cg-prose">{card.page ?? <span className="rn-faint">none</span>}</td>
               <td className="cg-prose">
                 {card.title}
                 <details>
@@ -172,9 +186,13 @@ function DashboardTable({ cards }: { cards: DashboardCard[] }) {
                   <pre>{card.sql}</pre>
                 </details>
               </td>
-              <td className="cg-prose">{CARD_TYPE[card.display] ?? card.display}</td>
-              <td>{card.metric}</td>
-              <td>{card.dimension ?? <span className="rn-faint">none</span>}</td>
+              <td className="cg-prose">{CARD_TYPE[card.kind] ?? card.kind}</td>
+              <td>{named(card.metric, card.second_metric)}</td>
+              <td>
+                {named(card.dimension, card.second_dimension) || (
+                  <span className="rn-faint">none</span>
+                )}
+              </td>
               <td>{card.filters.join(", ") || <span className="rn-faint">none</span>}</td>
             </tr>
           ))}

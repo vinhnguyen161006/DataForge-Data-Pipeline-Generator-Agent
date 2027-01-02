@@ -20,15 +20,15 @@ Dành cho **Engineer** (nạp dữ liệu, duyệt thiết kế, sửa mã) và 
 3. Với từng file, xem bản xem trước, sửa encoding, dấu phân cách, ký hiệu null hoặc định dạng ngày nếu hệ thống đoán sai, rồi xác nhận.
 4. Đánh dấu **This batch is complete**, viết yêu cầu phân tích, bấm **Start profiling**.
 
-Viết yêu cầu càng rõ thì càng ít bị hỏi lại. Ví dụ: "Doanh thu theo tuần và khu vực, không tính đơn đã hủy; doanh thu là `amount` sau hoàn tiền".
+Mặc định, hệ thống thiết kế đầy đủ nhất mà dữ liệu cho phép: fact ở mức chi tiết nhất, mọi bảng liên quan, 8 đến 16 dimension (thực thể, phân loại, và các khoảng giá trị có thứ tự như nhóm giá hay nhóm tuổi), 12 đến 20 chỉ số, và dashboard từ 4 trang trở lên. Mỗi trang trả lời một câu hỏi, có hàng KPI rồi tới biểu đồ (đường, cột, kết hợp cột với đường, heatmap, bảng xếp hạng, scatter); trang cuối **Definitions** giải thích từng chỉ số. Dữ liệu nhỏ hoặc ít cột thì thiết kế nhỏ hơn. Một yêu cầu ngắn chỉ cho biết trọng tâm, không thu hẹp phạm vi. Nếu bạn cần ít hơn hoặc cần cách tính riêng, hãy ghi rõ. Ví dụ: "Doanh thu theo tuần và khu vực, không tính đơn đã hủy; doanh thu là `amount` sau hoàn tiền".
 
 ### Trả lời câu hỏi
-Khi dữ liệu không đủ để quyết định, Modeler hỏi thay vì đoán. Trả lời rồi bấm **Send answers to the Modeler**.
+Khi dữ liệu không đủ để quyết định cách tính, Modeler hỏi thay vì đoán. Chỉ cần trả lời câu nào bạn có yêu cầu riêng, rồi bấm **Send answers to the Modeler**. Câu để trống sẽ dùng phương án đầy đủ hợp lý nhất, và phương án đó được ghi ở mục **Assumptions** của thiết kế để bạn kiểm tra ở cổng 1.
 
 ### Cổng 1: duyệt thiết kế
 Kiểm tra sáu nội dung: grain, khóa và quan hệ, định nghĩa chỉ số, quy tắc làm sạch, quy tắc cập nhật, dashboard. Bạn có thể:
 - **Approve** để sinh mã;
-- sửa trực tiếp rồi duyệt bản đã sửa;
+- sửa trực tiếp rồi duyệt bản đã sửa. Với card `combo`, **Second metric** là đường vẽ trên các cột và phải cùng bảng fact với chỉ số chính; với card `scatter`, nó là trục dọc; với card `heatmap`, **Second dimension** là chiều nằm ngang. Mỗi khoảng của một dimension gồm **Label** và **Condition**, xét từ trên xuống, dòng khớp đầu tiên thắng; giá trị thiếu tự vào nhóm `Unknown`;
 - **Send back to the Modeler** kèm nhận xét.
 
 Mục **Constraints that become required tests** quyết định bộ test. Chỉ giữ những gì *bắt buộc* đúng về nghiệp vụ. Một điều tình cờ đúng trong lô này sẽ làm lô sau bị chặn.
@@ -48,7 +48,7 @@ Mở link lượt chạy, tới **Code and evidence**:
 1. **Mã**: so với phiên bản trước. Đọc phép join và điều kiện lọc trước tiên.
 2. **Test**: phải đạt hết. Xem số dòng bị cách ly và lý do.
 3. **Rewrite**: mỗi đề xuất ghi rõ giữ hay loại. Lý do loại gồm sai dữ liệu, lỗi chạy, không nhanh hơn, quá thời gian.
-4. **Dashboard**: chỉ số và chiều của từng card.
+4. **Dashboard**: trang, chỉ số và chiều của từng card.
 
 Rồi **Approve**, hoặc **Send back to Codegen** kèm nhận xét cụ thể.
 

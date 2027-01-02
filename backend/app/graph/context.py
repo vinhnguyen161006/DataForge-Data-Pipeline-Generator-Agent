@@ -24,6 +24,7 @@ from app.core.config import ApiSettings, OptimizerBudget
 from app.db.models import Batch, CodeVersion, PipelineRun, Project, SourceFile
 from app.ingest.sniff import CsvReadConfig
 from app.ingest.storage import Storage
+from app.metabase.cards import join_problems
 from app.profiler.schemas import DataProfile
 from app.services.pipelines import register_approved
 from app.versioning import canonical_json_hash
@@ -204,6 +205,7 @@ def make_graph_context(
             returned_design=returned_design,
             reviewer_feedback=reviewer_feedback,
             check=check_modeler_output,
+            advise=join_problems,
         )
 
     async def generate_code(

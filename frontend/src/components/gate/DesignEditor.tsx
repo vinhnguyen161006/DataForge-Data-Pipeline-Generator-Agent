@@ -16,7 +16,18 @@ import { ListEditor, ListField, SelectField, TextField } from "./fields";
 const KEY_KINDS = ["primary", "business", "composite"] as const;
 const CARDINALITIES = ["many_to_one", "one_to_one"] as const;
 const CLEANING_ACTIONS = ["quarantine", "fail_pipeline", "set_default", "deduplicate"] as const;
-const CARD_TYPES = ["kpi", "line", "bar"] as const;
+const CARD_TYPES = ["kpi", "line", "bar", "combo", "heatmap", "table", "scatter"] as const;
+const METRIC_FORMATS = ["number", "percent"] as const;
+const SECOND_METRIC: Partial<Record<CardSpec["type"], string>> = {
+  combo: "Second metric (line, same fact table)",
+  scatter: "Second metric (vertical axis, same fact table)",
+  bar: "Second metric (optional, same unit)",
+};
+const SECOND_DIMENSION: Partial<Record<CardSpec["type"], string>> = {
+  heatmap: "Second dimension (columns)",
+  line: "Second dimension (optional, one line each)",
+  bar: "Second dimension (optional, one bar each)",
+};
 const LAYERS = ["silver", "mart"] as const;
 const CONSTRAINT_KINDS = [
   "not_null",
@@ -155,6 +166,7 @@ export function DesignEditor({
   const set = <K extends keyof DataDesign>(key: K, value: DataDesign[K]) =>
     onChange({ ...design, [key]: value });
   const board = design.dashboard;
+  const pages = board.pages ?? [];
   const policy = design.update_policy;
 
   return (
@@ -310,6 +322,27 @@ export function DesignEditor({
                 value={dimension.attributes}
                 onChange={(attributes) => update({ ...dimension, attributes })}
               />
+              <ListEditor
+                items={dimension.bands ?? []}
+                noun="band"
+                blank={() => ({ label: "", condition: "" })}
+                onChange={(bands) => update({ ...dimension, bands })}
+                render={(band, updateBand) => (
+                  <div className="gt-row">
+                    <TextField
+                      label="Label"
+                      value={band.label}
+                      onChange={(label) => updateBand({ ...band, label })}
+                    />
+                    <TextField
+                      label="Condition (SQL, first match wins)"
+                      mono
+                      value={band.condition}
+                      onChange={(condition) => updateBand({ ...band, condition })}
+                    />
+                  </div>
+                )}
+              />
               <Justification item={dimension} onChange={update} />
             </>
           )}
@@ -350,6 +383,12 @@ export function DesignEditor({
                 mono
                 value={metric.expression}
                 onChange={(expression) => update({ ...metric, expression })}
+              />
+              <SelectField
+                label="Shown as"
+                value={metric.format ?? "number"}
+                options={METRIC_FORMATS}
+                onChange={(format) => update({ ...metric, format })}
               />
               <Justification item={metric} onChange={update} />
             </>
@@ -434,6 +473,26 @@ export function DesignEditor({
           onChange={(filters) => set("dashboard", { ...board, filters })}
         />
         <ListEditor
+          items={pages}
+          noun="page"
+          blank={() => ({ title: "", question: "" })}
+          onChange={(next) => set("dashboard", { ...board, pages: next })}
+          render={(page, update) => (
+            <>
+              <TextField
+                label="Page title"
+                value={page.title}
+                onChange={(title) => update({ ...page, title })}
+              />
+              <TextField
+                label="Question this page answers"
+                value={page.question}
+                onChange={(question) => update({ ...page, question })}
+              />
+            </>
+          )}
+        />
+        <ListEditor
           items={board.cards}
           noun="card"
           minimum={1}
@@ -456,18 +515,42 @@ export function DesignEditor({
               </div>
               <div className="gt-row">
                 <TextField
-                  label="Metric"
+                  label={card.type === "combo" ? "Metric (bars)" : "Metric"}
                   mono
                   value={card.metric}
                   onChange={(metric) => update({ ...card, metric })}
                 />
                 <TextField
-                  label="Dimension"
+                  label={card.type === "heatmap" ? "Dimension (rows)" : "Dimension"}
                   mono
                   value={card.dimension ?? ""}
                   onChange={(value) => update({ ...card, dimension: value || null })}
                 />
               </div>
+              {SECOND_METRIC[card.type] && (
+                <TextField
+                  label={SECOND_METRIC[card.type] ?? ""}
+                  mono
+                  value={card.second_metric ?? ""}
+                  onChange={(value) => update({ ...card, second_metric: value || null })}
+                />
+              )}
+              {SECOND_DIMENSION[card.type] && (
+                <TextField
+                  label={SECOND_DIMENSION[card.type] ?? ""}
+                  mono
+                  value={card.second_dimension ?? ""}
+                  onChange={(value) => update({ ...card, second_dimension: value || null })}
+                />
+              )}
+              {pages.length > 0 && (
+                <SelectField
+                  label="Page"
+                  value={card.page ?? ""}
+                  options={["", ...pages.map((page) => page.title)]}
+                  onChange={(page) => update({ ...card, page: page || null })}
+                />
+              )}
               <TextField
                 label="Stable key"
                 mono

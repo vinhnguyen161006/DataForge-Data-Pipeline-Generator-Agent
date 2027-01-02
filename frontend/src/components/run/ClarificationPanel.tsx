@@ -6,6 +6,7 @@ import { LoadError } from "../workspace/LoadError";
 
 const OTHER = "__other__";
 const HTTP_CONFLICT = 409;
+const NO_PREFERENCE = "No preference. Use the most complete reasonable option.";
 
 interface Draft {
   choice: string | null;
@@ -125,7 +126,7 @@ export function ClarificationPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const answers = questions.map((question, index) => answerOf(question, drafts[index]));
-  const missing = answers.filter((answer) => answer.length === 0).length;
+  const blank = answers.filter((answer) => answer.length === 0).length;
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -134,7 +135,7 @@ export function ClarificationPanel({
     try {
       const body = questions.map((question, index) => ({
         question: question.question,
-        answer: answers[index],
+        answer: answers[index] || NO_PREFERENCE,
       }));
       const next = await answerClarifications(projectId, runId, interruptId, body);
       work.clear();
@@ -155,7 +156,8 @@ export function ClarificationPanel({
         <h1 className="ws-h1">Questions from the Modeler</h1>
         <p className="ws-lede">
           The profile alone cannot settle these points, so the Modeler asks instead of guessing.
-          Your answers go back to it before it proposes a design.
+          Answer only where you have a specific requirement. A question left blank gets the most
+          complete reasonable option, listed under the design's assumptions.
         </p>
       </div>
       {work.restoredAt && (
@@ -182,12 +184,12 @@ export function ClarificationPanel({
         {error !== null && <LoadError error={error} />}
         {canAnswer && (
           <div className="rn-actions">
-            <button type="submit" className="lp-button small" disabled={missing > 0 || busy}>
+            <button type="submit" className="lp-button small" disabled={busy}>
               {busy ? "Sending..." : "Send answers to the Modeler"}
             </button>
-            {missing > 0 && (
+            {blank > 0 && (
               <span className="ws-muted">
-                {missing} question{missing === 1 ? "" : "s"} still need an answer.
+                {blank} question{blank === 1 ? "" : "s"} left blank will use the default.
               </span>
             )}
           </div>

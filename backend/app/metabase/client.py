@@ -131,7 +131,14 @@ class MetabaseClient:
     async def dashboard_cards(self, dashboard_id: int) -> dict[int, int]:
         """Map card ids to their existing dashcard ids."""
         dashboard = await self._call("GET", f"/api/dashboard/{dashboard_id}")
-        return {item["card_id"]: item["id"] for item in dashboard["dashcards"]}
+        return {
+            item["card_id"]: item["id"] for item in dashboard["dashcards"] if item.get("card_id")
+        }
+
+    async def dashboard_tabs(self, dashboard_id: int) -> dict[str, int]:
+        """Map tab names to their existing ids."""
+        dashboard = await self._call("GET", f"/api/dashboard/{dashboard_id}")
+        return {item["name"]: item["id"] for item in dashboard.get("tabs") or []}
 
     def dashboard_url(self, dashboard_id: int) -> str:
         return f"{self.public_url}/dashboard/{dashboard_id}"

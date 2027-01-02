@@ -14,6 +14,9 @@ class ColumnProfile(ProfileModel):
     min_value: str | None = None
     max_value: str | None = None
     sample_values: list[str] = Field(default_factory=list, max_length=5)
+    quantiles: list[float] = Field(
+        default_factory=list, max_length=5, description="10th, 25th, 50th, 75th, 90th percentile"
+    )
     has_leading_zeros: bool = False
 
 

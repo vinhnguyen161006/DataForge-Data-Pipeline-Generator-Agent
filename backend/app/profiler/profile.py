@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
 
 MAX_COMPOSITE_COLUMNS = 12
+QUANTILES = [0.1, 0.25, 0.5, 0.75, 0.9]
 MAX_SAMPLE_CHARACTERS = 160
 
 
@@ -118,6 +119,11 @@ def profile_column(
     ).fetchall()
     if bounds is None:
         raise RuntimeError("Column bounds returned no row")
+    quantiles = None
+    if inferred in {"BIGINT", "DOUBLE"}:
+        quantiles = connection.execute(
+            f"SELECT approx_quantile(CAST({expression} AS DOUBLE), {QUANTILES}) FROM {relation}"
+        ).fetchone()
     return ColumnProfile(
         name=column,
         inferred_type=inferred,
@@ -127,6 +133,7 @@ def profile_column(
         min_value=bounds[0],
         max_value=bounds[1],
         sample_values=[str(row[0]) for row in samples],
+        quantiles=[float(f"{item:.6g}") for item in quantiles[0]] if quantiles else [],
         has_leading_zeros=bool(leading),
     )
 

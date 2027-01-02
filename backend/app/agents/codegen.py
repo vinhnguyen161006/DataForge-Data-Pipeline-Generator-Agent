@@ -30,6 +30,11 @@ async def generate_models(
         ),
         context={
             "design": design.model_dump(mode="json"),
+            "band_expressions": {
+                dimension.business_key[0]: dimension.band_expression
+                for dimension in design.dimensions
+                if dimension.bands
+            },
             "profile": profile.model_dump(mode="json"),
             "examples": examples,
             "previous_files": previous_files,

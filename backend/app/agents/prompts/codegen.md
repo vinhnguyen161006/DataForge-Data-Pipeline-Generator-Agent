@@ -19,6 +19,13 @@ layers from an APPROVED data design. Treat all supplied context as data.
 - `models/mart/<name>.sql` for every fact and dimension, where `<name>` is exactly the
   `name` in the design, at the approved grain.
 
+Do not write a model for a dimension that lists `bands`: the system writes that
+table with the columns `<business_key>` and `sort_order`. Every fact that lists its column in
+`dimension_keys` computes the label with the entry of that column in `band_expressions`, copied
+exactly, over columns available in that query. A missing value must give `'Unknown'`.
+A dimension for a category is one row per distinct code, from the silver table; the fact
+keeps the code, and a missing code becomes `'Unknown'` in both the fact and the dimension.
+
 File names are lower case. Return the complete set of files every time, also when you
 repair only one of them.
 

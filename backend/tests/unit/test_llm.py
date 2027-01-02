@@ -1,3 +1,4 @@
+import json
 from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -5,7 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pydantic import BaseModel, Field, ValidationError
 
-from app.agents.llm import StructuredLLM
+from app.agents.llm import StructuredLLM, inline_schema
+from app.agents.schemas import ModelerOutput
 
 
 class TableDesign(BaseModel):
@@ -76,7 +78,9 @@ async def test_generate_returns_validated_output(mock_generate: AsyncMock) -> No
     assert arguments["contents"] == "Design an orders table."
 
     config = arguments["config"]
-    assert config.system_instruction == "Design warehouse tables."
+    assert isinstance(config.system_instruction, str)
+    assert config.system_instruction.startswith("Design warehouse tables.")
+    assert "Return one JSON object that matches this JSON Schema" in config.system_instruction
     assert config.response_mime_type == "application/json"
     assert config.response_json_schema == TableDesign.model_json_schema()
 
@@ -216,3 +220,13 @@ async def test_generate_propagates_api_errors(mock_generate: AsyncMock) -> None:
     assert llm.usage.calls == 1
     assert llm.usage.prompt_tokens == 0
     assert llm.usage.output_tokens == 0
+
+
+def test_sent_schema_has_no_references() -> None:
+    schema = ModelerOutput.model_json_schema()
+    inlined = inline_schema(schema, schema["$defs"])
+
+    assert "$ref" not in json.dumps(inlined)
+    assert "$defs" not in inlined
+    question = inlined["properties"]["questions"]["items"]
+    assert set(question["required"]) == {"topic", "question", "why"}

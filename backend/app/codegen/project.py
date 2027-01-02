@@ -7,6 +7,7 @@ import jinja2
 from pydantic import BaseModel
 
 from app.agents.schemas import DataDesign, GeneratedFile
+from app.codegen.bands import band_models
 from app.codegen.bronze import bronze_models
 from app.codegen.tests import schema_yml
 from app.ingest import load_csv
@@ -82,6 +83,7 @@ def assemble_project(
         },
         "scripts/load_csv.py": LOADER_PATH.read_text(encoding="utf-8"),
         **bronze_models(read_configs),
+        **band_models(design),
         **{file.path: file.content for file in llm_files},
         **schema_yml(design),
     }

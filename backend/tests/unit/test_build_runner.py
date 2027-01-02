@@ -8,6 +8,8 @@ from uuid import uuid4
 
 import pytest
 
+from app.agents.modeler import finish_star, with_dashboard
+from app.agents.schemas import Band, DimensionTable, StarDesign, validate_design
 from app.codegen.project import DagConfig, assemble_project
 from app.codegen.refs import to_plain_sql
 from app.jobs.reports import (
@@ -26,7 +28,7 @@ from worker.sandbox import Limits
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from app.agents.schemas import GeneratedFile
+    from app.agents.schemas import DataDesign, GeneratedFile
     from app.ingest.storage import Storage
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux confined build child")
@@ -39,7 +41,7 @@ VARIABLES = {"batch_id": "batch-1", "loaded_at": "2026-01-10 00:00:00"}
 
 
 def make_build_job(
-    root: Path, files: list[GeneratedFile] | None = None
+    root: Path, files: list[GeneratedFile] | None = None, design: DataDesign | None = None
 ) -> tuple[Storage, SandboxJob]:
     storage, profile = make_profile_job(root, SALES_CSV)
     identity = profile.identity
@@ -48,7 +50,7 @@ def make_build_job(
         storage.code_dir(identity.project_id, identity.run_id, 1),
         project_name="sales",
         code_version=1,
-        design=sales_design(),
+        design=design or sales_design(),
         read_configs={file.filename: file.read_config for file in profile.manifest.files},
         llm_files=files or sales_files(),
         dag_config=DagConfig(
@@ -74,6 +76,46 @@ def build(storage: Storage, job: SandboxJob) -> ExecutionReportData:
     return ExecutionReportData.model_validate(
         run_dbt_build(job, LIMITS, storage=storage, duckdb_limits=DUCKDB)
     )
+
+
+def test_bands_are_written_joined_and_charted_in_their_order(tmp_path: Path) -> None:
+    design = sales_design()
+    design.dimensions.append(
+        DimensionTable(
+            name="dim_amount_band",
+            business_key=["amount_band"],
+            source_table="orders",
+            attributes=[],
+            bands=[
+                Band(label="<10", condition="amount < 10"),
+                Band(label="Buyer's 10+", condition="amount >= 10"),
+            ],
+            rationale="Order size.",
+        )
+    )
+    design.facts[0].dimension_keys.append("amount_band")
+    star = StarDesign.model_validate(design.model_dump(exclude={"dashboard"}))
+    card = design.dashboard.cards[-1].model_copy(
+        update={"key": "revenue_by_band", "type": "bar", "dimension": "amount_band"}
+    )
+    design.dashboard.cards.append(card)
+    design = with_dashboard(finish_star(star), design.dashboard)
+    assert validate_design(design) == []
+    fact = FCT_ORDERS.replace(
+        "o.amount\n", f"o.amount,\n    {design.dimensions[-1].band_expression} AS amount_band\n"
+    )
+    files = [
+        file.model_copy(update={"content": fact}) if file.path.endswith("fct_orders.sql") else file
+        for file in sales_files()
+    ]
+
+    storage, job = make_build_job(tmp_path, files, design)
+    report = build(storage, job)
+
+    assert report.succeeded, report
+    assert {test.status for test in report.tests} == {"pass"}
+    assert "dashboard_card_revenue_by_band" in {test.test_name for test in report.tests}
+    assert report.catalog["dim_amount_band"] == {"amount_band": "VARCHAR", "sort_order": "INTEGER"}
 
 
 def test_build_reports_every_metric_and_benchmarks_rewrites(tmp_path: Path) -> None:
