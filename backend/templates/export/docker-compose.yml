@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:16.15-bookworm
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      PUBLISHER_PASSWORD: ${PUBLISHER_PASSWORD:?set it in .env}
+      METABASE_READER_PASSWORD: ${METABASE_READER_PASSWORD:?set it in .env}
+      METABASE_DB_PASSWORD: ${METABASE_DB_PASSWORD:?set it in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U metabase -d metabase"]
+      interval: 5s
+      retries: 30
+
+  metabase:
+    image: metabase/metabase:v0.63.18.4
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: postgres
+      MB_DB_PORT: 5432
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: metabase
+      MB_DB_PASS: ${METABASE_DB_PASSWORD}
+    ports:
+      - "${METABASE_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:3000/api/health"]
+      interval: 5s
+      retries: 60
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  pipeline:
+    build: .
+    profiles: ["run"]
+    environment:
+      WAREHOUSE_DSN: postgresql://publisher:${PUBLISHER_PASSWORD}@postgres:5432/warehouse
+      METABASE_URL: http://metabase:3000
+      METABASE_PUBLIC_URL: http://localhost:${METABASE_PORT:-3000}
+      METABASE_ADMIN_EMAIL: ${METABASE_ADMIN_EMAIL:?set it in .env}
+      METABASE_ADMIN_PASSWORD: ${METABASE_ADMIN_PASSWORD:?set it in .env}
+      METABASE_READER_USER: metabase_reader
+      METABASE_READER_PASSWORD: ${METABASE_READER_PASSWORD}
+    volumes:
+      - ./data/raw:/pipeline/data/raw:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      metabase:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

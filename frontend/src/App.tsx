@@ -1,52 +1,69 @@
-import { lazy, Suspense, useState } from "react";
-import { DesignGatePage } from "./pages/DesignGatePage";
+import { useEffect } from "react";
+import { WorkspaceShell } from "./components/workspace/WorkspaceShell";
+import { useAuthToken } from "./hooks/useAuthToken";
+import { ProjectsProvider } from "./hooks/useProjects";
 import { ExportPage } from "./pages/ExportPage";
+import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProjectPage } from "./pages/ProjectPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { RunPage } from "./pages/RunPage";
 import { UploadPage } from "./pages/UploadPage";
+import { Link, navigate, type Route, useRoute } from "./router";
 
-const CodeGatePage = lazy(() =>
-  import("./pages/CodeGatePage").then((module) => ({ default: module.CodeGatePage })),
-);
+const HOME: Route = { name: "projects" };
 
-const PAGES = {
-  login: LoginPage,
-  projects: ProjectsPage,
-  upload: UploadPage,
-  run: RunPage,
-  design: DesignGatePage,
-  code: CodeGatePage,
-  export: ExportPage,
-} as const;
+function Redirect({ to }: { to: Route }) {
+  useEffect(() => {
+    navigate(to, { replace: true });
+  }, [to]);
+  return null;
+}
 
-type PageKey = keyof typeof PAGES;
+function NotFoundPage() {
+  return (
+    <section className="page">
+      <h2>Page not found</h2>
+      <Link to={HOME}>Back to projects</Link>
+    </section>
+  );
+}
+
+function AuthenticatedPage({ route }: { route: Route }) {
+  switch (route.name) {
+    case "landing":
+      return <LandingPage />;
+    case "login":
+      return <Redirect to={HOME} />;
+    case "projects":
+      return <ProjectsPage />;
+    case "project":
+      return <ProjectPage key={route.projectId} projectId={route.projectId} />;
+    case "upload":
+      return <UploadPage key={route.projectId} projectId={route.projectId} />;
+    case "run":
+      return <RunPage key={route.runId} projectId={route.projectId} runId={route.runId} />;
+    case "export":
+      return <ExportPage key={route.runId} projectId={route.projectId} runId={route.runId} />;
+    case "notFound":
+      return <NotFoundPage />;
+  }
+}
 
 export function App() {
-  const [page, setPage] = useState<PageKey>("projects");
-  const Page = PAGES[page];
+  const route = useRoute();
+  const signedIn = useAuthToken() !== null;
+  if (route.name === "landing") {
+    return <LandingPage />;
+  }
+  if (!signedIn) {
+    return <LoginPage />;
+  }
   return (
-    <div className="layout">
-      <header className="header">
-        <h1>DataForge</h1>
-        <nav>
-          {(Object.keys(PAGES) as PageKey[]).map((key) => (
-            <button
-              type="button"
-              key={key}
-              className={key === page ? "active" : ""}
-              onClick={() => setPage(key)}
-            >
-              {key}
-            </button>
-          ))}
-        </nav>
-      </header>
-      <main>
-        <Suspense fallback={<p className="todo">Loading...</p>}>
-          <Page />
-        </Suspense>
-      </main>
-    </div>
+    <ProjectsProvider>
+      <WorkspaceShell route={route}>
+        <AuthenticatedPage route={route} />
+      </WorkspaceShell>
+    </ProjectsProvider>
   );
 }
