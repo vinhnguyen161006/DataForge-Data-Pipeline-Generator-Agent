@@ -9,6 +9,7 @@ import type {
   DesignDecision,
   Evidence,
   FileEdit,
+  Member,
   MemberAdd,
   Project,
   ProjectCreate,
@@ -22,6 +23,7 @@ import type {
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api";
 
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_CONFLICT = 409;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -31,6 +33,10 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
   }
+}
+
+export function isConflict(caught: unknown): boolean {
+  return caught instanceof ApiError && caught.status === HTTP_CONFLICT;
 }
 
 interface ValidationIssue {
@@ -130,6 +136,16 @@ export function listProjects(): Promise<Project[]> {
 
 export function createProject(body: ProjectCreate): Promise<Project> {
   return requestJson<Project>("/projects", jsonBody("POST", body));
+}
+
+export function listMembers(projectId: string): Promise<Member[]> {
+  return requestJson<Member[]>(`${projectPath(projectId)}/members`);
+}
+
+export function removeMember(projectId: string, userId: string): Promise<void> {
+  return requestEmpty(`${projectPath(projectId)}/members/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
 }
 
 export function addMember(projectId: string, body: MemberAdd): Promise<void> {

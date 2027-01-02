@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field
 from app.compare.benchmark import TimingSamples
 from app.compare.multiset import ComparisonResult
 
+MODEL_PASSED = "success"
+PASSED_TESTS = frozenset({"pass", "warn"})
 ERROR_KIND = re.compile(r"^[ \t]*(?:\w+Exception: )?((?:[A-Za-z]+ )+Error):", re.MULTILINE)
 SCHEMA_ERRORS = frozenset({"Binder Error", "Catalog Error", "Parser Error"})
 CAST_TARGET = re.compile(
@@ -69,6 +71,33 @@ class ExecutionReportData(BaseModel):
     error: str | None = None
     catalog: dict[str, dict[str, str]] = Field(default_factory=dict)
     variables: dict[str, str] = Field(default_factory=dict)
+
+
+def build_failure(report: ExecutionReportData) -> str | None:
+    """Return why a sandbox build failed, or None when compile, models and tests all passed.
+
+    Silver tests only warn, because silver quarantines bad rows; the Reviewer sees them.
+    Codegen reads this text to repair the code, so it never contains data values.
+    """
+    problems = [
+        f"model {model.model_name}: {model.status}"
+        + (f": {without_data_values(model.message)}" if model.message else "")
+        for model in report.models
+        if model.status != MODEL_PASSED
+    ]
+    problems += [
+        f"test {test.test_name} on {test.model_name}: {test.status}, {test.failures} failing rows"
+        + (f": {without_data_values(test.message)}" if test.message else "")
+        for test in report.tests
+        if test.status not in PASSED_TESTS
+    ]
+    if not report.compiled:
+        problems.insert(0, "dbt compile failed")
+    if report.error:
+        problems.insert(0, without_data_values(report.error))
+    if report.succeeded and not problems:
+        return None
+    return "; ".join(problems) or "dbt build did not succeed"
 
 
 class RewriteCandidate(BaseModel):

@@ -1,11 +1,34 @@
+import json
 from dataclasses import dataclass, field
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 T = TypeVar("T", bound=BaseModel)
+
+GEMINI_TIMEOUT_MS = 600_000
+
+
+def gemini_client(api_key: str) -> genai.Client:
+    """Bound every request, because the SDK waits forever by default and a run holds its lock."""
+    return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
+
+
+def inline_schema(node: Any, definitions: dict[str, Any]) -> Any:
+    """Replace every `$ref` by its definition; the agent schemas are not recursive.
+
+    Some Gemini-compatible gateways ignore `$ref` and then force answers of the wrong shape.
+    """
+    if isinstance(node, list):
+        return [inline_schema(item, definitions) for item in node]
+    if not isinstance(node, dict):
+        return node
+    if "$ref" in node:
+        target = definitions[node["$ref"].rpartition("/")[2]]
+        node = {**target, **{key: value for key, value in node.items() if key != "$ref"}}
+    return {key: inline_schema(value, definitions) for key, value in node.items() if key != "$defs"}
 
 
 @dataclass
@@ -32,13 +55,23 @@ class StructuredLLM:
     usage: TokenUsage = field(default_factory=TokenUsage)
 
     async def generate(self, *, system: str, prompt: str, schema: type[T]) -> T:
-        """Generate validated JSON with bounded retries and token accounting."""
+        """Generate validated JSON with bounded retries and token accounting.
+
+        The schema is also written into the instructions, because a compatible gateway may
+        accept `response_json_schema` without enforcing it.
+        """
         if self.max_validation_retries < 0:
             raise ValueError("max_validation_retries must be non-negative.")
 
         current_prompt = prompt
+        full_schema = schema.model_json_schema()
+        json_schema = inline_schema(full_schema, full_schema.get("$defs", {}))
+        instructions = (
+            f"{system}\n\nReturn one JSON object that matches this JSON Schema, with every "
+            f"required field and no other field names:\n{json.dumps(full_schema)}"
+        )
 
-        async with genai.Client(api_key=self.api_key).aio as client:
+        async with gemini_client(self.api_key).aio as client:
             for attempt in range(self.max_validation_retries + 1):
                 self.usage.calls += 1
 
@@ -46,9 +79,9 @@ class StructuredLLM:
                     model=self.model,
                     contents=current_prompt,
                     config=types.GenerateContentConfig(
-                        system_instruction=system,
+                        system_instruction=instructions,
                         response_mime_type="application/json",
-                        response_json_schema=schema.model_json_schema(),
+                        response_json_schema=json_schema,
                         automatic_function_calling=types.AutomaticFunctionCallingConfig(
                             disable=True
                         ),
@@ -83,7 +116,8 @@ class StructuredLLM:
                     )
                     current_prompt = (
                         f"{prompt}\n\n"
-                        "Your previous response failed schema validation.\n"
+                        f"Your previous response was:\n{response.text or ''}\n\n"
+                        "It failed schema validation.\n"
                         f"Validation errors: {validation_errors}\n"
                         "Return a corrected JSON response matching the schema."
                     )

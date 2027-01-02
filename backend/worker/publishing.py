@@ -24,14 +24,14 @@ from app.db.models import (
     Project,
     PublishedVersion,
 )
-from app.graph.nodes import PASSED_TESTS, build_failure
 from app.ingest.snapshot import checked_regular_path
-from app.jobs.reports import ExecutionReportData
+from app.jobs.kinds import SCHEDULED_PUBLISH_JOB_KIND
+from app.jobs.reports import PASSED_TESTS, ExecutionReportData, build_failure
 from app.metabase.builder import build_dashboard
 from app.metabase.client import MetabaseClient
 from app.publisher.postgres import PublishResult, publish_version, serving_schema_name
 from app.services.approvals import approved_parts, assert_publishable, read_verified_tree
-from app.services.pipelines import SCHEDULED_PUBLISH_KIND, scheduled_dir
+from app.services.pipelines import scheduled_dir
 from worker.build_preparation import build_workspace
 from worker.build_protocol import DATABASE_NAME
 
@@ -101,7 +101,7 @@ async def publish(
         approval = await session.get_one(Approval, approval_id)
         project = await session.get_one(Project, approval.project_id)
         stored = await session.get_one(DesignVersion, code.design_version_id)
-        if job.kind == SCHEDULED_PUBLISH_KIND:
+        if job.kind == SCHEDULED_PUBLISH_JOB_KIND:
             database, batch_id = await _scheduled_database(session, storage, job, project.id)
         else:
             database, batch_id = await _run_database(session, storage, job)

@@ -11,11 +11,6 @@ export type RunStatus =
   | "published"
   | "failed";
 
-export interface RegisterRequest {
-  email: string;
-  password: string;
-}
-
 export interface TokenResponse {
   access_token: string;
   token_type: "bearer";
@@ -32,6 +27,12 @@ export interface Project {
   name: string;
   slug: string;
   review_mode: ReviewMode;
+  roles: ProjectRole[];
+}
+
+export interface Member {
+  user_id: string;
+  email: string;
   roles: ProjectRole[];
 }
 
@@ -83,11 +84,6 @@ export interface ApprovalHistory {
   comment: string | null;
   created_at: string;
   review_note: string | null;
-}
-
-export interface RunCreate {
-  batch_id: string;
-  request_text: string;
 }
 
 export interface Run {
@@ -207,11 +203,17 @@ export interface FactTable extends Justified {
   dimension_keys: string[];
 }
 
+export interface Band {
+  label: string;
+  condition: string;
+}
+
 export interface DimensionTable extends Justified {
   name: string;
   business_key: string[];
   source_table: string;
   attributes: string[];
+  bands?: Band[];
 }
 
 export interface KeyDefinition extends Justified {
@@ -233,6 +235,7 @@ export interface MetricDefinition extends Justified {
   definition: string;
   expression: string;
   fact_table: string;
+  format?: "number" | "percent";
 }
 
 export interface CleaningRule extends Justified {
@@ -251,12 +254,21 @@ export interface UpdatePolicy extends Justified {
 export interface CardSpec {
   key: string;
   title: string;
-  type: "kpi" | "line" | "bar";
+  type: "kpi" | "line" | "bar" | "combo" | "heatmap" | "table" | "scatter";
   metric: string;
   dimension: string | null;
+  second_metric?: string | null;
+  second_dimension?: string | null;
+  page?: string | null;
+}
+
+export interface DashboardPage {
+  title: string;
+  question: string;
 }
 
 export interface DashboardRequirements extends Justified {
+  pages?: DashboardPage[];
   metrics: string[];
   dimensions: string[];
   filters: string[];
@@ -350,9 +362,13 @@ export interface Rewrite {
 export interface DashboardCard {
   key: string;
   title: string;
+  kind: string;
+  page: string | null;
   display: string;
   metric: string;
   dimension: string | null;
+  second_metric: string | null;
+  second_dimension: string | null;
   sql: string;
   filters: string[];
 }

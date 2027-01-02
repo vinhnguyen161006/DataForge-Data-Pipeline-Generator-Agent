@@ -16,9 +16,11 @@ from app.compare.benchmark import is_faster
 from app.db.models import CodeOrigin, JobStatus, RewriteAttempt
 from app.graph.context import GraphContext
 from app.graph.jobs import consumed, enqueue_job, wait_for_job
-from app.graph.nodes import MODEL_PASSED, store_code_version
+from app.graph.nodes import store_code_version
 from app.graph.state import PipelineState
+from app.jobs.kinds import BENCHMARK_JOB_KIND
 from app.jobs.reports import (
+    MODEL_PASSED,
     ExecutionReportData,
     RewriteBenchmarkData,
     RewriteCandidate,
@@ -30,7 +32,6 @@ from app.optimizer.rules import rule_based_candidates
 
 logger = logging.getLogger(__name__)
 
-BENCHMARK_JOB_KIND = "rewrite_benchmark"
 SLOWEST_MODELS = 3
 
 

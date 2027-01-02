@@ -13,6 +13,7 @@ from app.agents.schemas import DataDesign
 from app.metabase import client, layout
 from app.metabase.builder import serving_queries
 from app.metabase.cards import Catalog, metabase_payload
+from app.metabase.pages import dashboard_pages
 from app.publisher import postgres
 from app.publisher.postgres import serving_schema_name
 
@@ -53,10 +54,13 @@ def dashboard_config(name: str, slug: str, design: DataDesign, catalog: Catalog)
         "slug": slug,
         "schema": schema,
         "tables": sorted(design.mart_tables()),
+        "pages": dashboard_pages(design),
         "cards": [
             {
                 "key": query.key,
-                "display": query.display,
+                "kind": query.kind,
+                "page": query.page,
+                "second_dimension": query.second_dimension,
                 "filters": query.filters,
                 "spec": metabase_payload(query, 0),
             }

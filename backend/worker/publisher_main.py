@@ -15,10 +15,9 @@ from app.core.config import PublisherSettings
 from app.core.logging import configure_logging
 from app.db.models import Job, JobQueue
 from app.db.session import make_engine, make_sessionmaker
-from app.graph.release_nodes import DASHBOARD_JOB_KIND, PUBLISH_JOB_KIND
 from app.ingest.storage import Storage
 from app.jobs import queue
-from app.services.pipelines import SCHEDULED_PUBLISH_KIND
+from app.jobs.kinds import DASHBOARD_JOB_KIND, PUBLISH_JOB_KIND, SCHEDULED_PUBLISH_JOB_KIND
 from worker.lifecycle import wait_for_stop
 from worker.publishing import publish, sync_dashboard
 
@@ -29,25 +28,42 @@ Handler = Callable[
 ]
 HANDLERS: dict[str, Handler] = {
     PUBLISH_JOB_KIND: publish,
-    SCHEDULED_PUBLISH_KIND: publish,
+    SCHEDULED_PUBLISH_JOB_KIND: publish,
     DASHBOARD_JOB_KIND: sync_dashboard,
 }
-TEMPORARY_ERRORS = (psycopg.OperationalError, httpx.TransportError)
-RETRY_DELAYS = 3
+RENEWALS_PER_LEASE = 3
+
+
+def is_temporary(exc: Exception) -> bool:
+    """A lost connection or a 5xx answer, such as Metabase still starting, can pass on retry."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.is_server_error
+    return isinstance(exc, (psycopg.OperationalError, httpx.TransportError))
 
 
 async def _renew_lease(
     factory: async_sessionmaker[AsyncSession], settings: PublisherSettings, job: Job
 ) -> None:
+    """Renew until cancelled; a database error only costs one of the renewals per lease."""
     while True:
-        await asyncio.sleep(settings.lease_seconds / RETRY_DELAYS)
-        await queue.heartbeat(
-            factory,
-            job.id,
-            worker_id=settings.worker_id,
-            attempt=job.attempts,
-            lease_seconds=settings.lease_seconds,
-        )
+        await asyncio.sleep(settings.lease_seconds / RENEWALS_PER_LEASE)
+        try:
+            await queue.heartbeat(
+                factory,
+                job.id,
+                worker_id=settings.worker_id,
+                attempt=job.attempts,
+                lease_seconds=settings.lease_seconds,
+            )
+        except queue.JobOwnershipLostError:
+            logger.warning("Publisher job ownership lost", extra={"job_id": str(job.id)})
+            return
+        except (SQLAlchemyError, OSError):
+            logger.warning(
+                "Publisher lease renewal failed; retrying",
+                extra={"job_id": str(job.id)},
+                exc_info=True,
+            )
 
 
 async def execute_job(
@@ -71,7 +87,7 @@ async def execute_job(
             factory,
             job.id,
             f"{type(exc).__name__}: {exc}"[:2000],
-            retryable=isinstance(exc, TEMPORARY_ERRORS),
+            retryable=is_temporary(exc),
             **owner,
         )
     else:

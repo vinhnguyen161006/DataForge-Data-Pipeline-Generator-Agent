@@ -1,8 +1,8 @@
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from app.agents.schemas import DataDesign
 from app.db.models import (
@@ -40,20 +40,16 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-class RegisterRequest(BaseModel):
-    email: str = Field(
-        min_length=3,
-        max_length=320,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    )
-    password: str = Field(min_length=15, max_length=1024)
+AccountEmail = Annotated[
+    str,
+    Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+    BeforeValidator(lambda value: normalize_email(value) if isinstance(value, str) else value),
+]
 
-    @field_validator("email", mode="before")
-    @classmethod
-    def normalize_email_input(cls, value: Any) -> Any:
-        if isinstance(value, str):
-            return normalize_email(value)
-        return value
+
+class RegisterRequest(BaseModel):
+    email: AccountEmail
+    password: str = Field(min_length=15, max_length=1024)
 
 
 class TokenResponse(BaseModel):
@@ -86,20 +82,15 @@ class ProjectOut(BaseModel):
     roles: list[ProjectRole]
 
 
-class MemberAdd(BaseModel):
-    email: str = Field(
-        min_length=3,
-        max_length=320,
-        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
-    )
-    role: ProjectRole
+class MemberOut(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    roles: list[ProjectRole]
 
-    @field_validator("email", mode="before")
-    @classmethod
-    def normalize_email_input(cls, value: Any) -> Any:
-        if isinstance(value, str):
-            return normalize_email(value)
-        return value
+
+class MemberAdd(BaseModel):
+    email: AccountEmail
+    role: ProjectRole
 
 
 class SourceFileOut(BaseModel):

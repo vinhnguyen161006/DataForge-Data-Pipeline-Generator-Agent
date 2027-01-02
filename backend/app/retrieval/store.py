@@ -8,10 +8,10 @@ from collections.abc import Awaitable, Callable, Coroutine
 from pathlib import Path
 from typing import Any
 
-from google import genai
 from pydantic import BaseModel, TypeAdapter
 from qdrant_client import AsyncQdrantClient, models
 
+from app.agents.llm import gemini_client
 from app.agents.schemas import DataDesign
 from app.core.config import ApiSettings
 
@@ -45,7 +45,7 @@ def dataset_family(dataset: str) -> str:
 
 def gemini_embedder(api_key: str, model: str) -> Embedder:
     async def embed(texts: list[str]) -> list[list[float]]:
-        async with genai.Client(api_key=api_key).aio as client:
+        async with gemini_client(api_key).aio as client:
             vectors = []
             for text in texts:
                 response = await client.models.embed_content(model=model, contents=text)

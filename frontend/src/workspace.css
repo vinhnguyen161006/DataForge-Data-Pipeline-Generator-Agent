@@ -232,6 +232,7 @@
 }
 
 .ws-table-wrap {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -432,17 +433,6 @@
   font-family: var(--lp-serif);
   font-weight: 400;
   font-size: clamp(30px, 3vw, 42px);
-}
-
-.ws-main .page .todo {
-  max-width: 640px;
-  margin: 0;
-  padding: 16px 18px;
-  border-left: 2px solid var(--ws-amber-line);
-  background: #fbf1dc;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--lp-ink);
 }
 
 .ws-button-outline {

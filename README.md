@@ -119,7 +119,7 @@ Full boundary rules and schema ownership per database: [ARCHITECT.md](ARCHITECT.
 
 ### 7. Safe Publication and Reproducible Export
 - Marts load into **Postgres staging** with `COPY`, are reconciled, then published by an atomic swap; a failure mid-way leaves the previous version serving dashboards. Re-running the same batch replaces data instead of duplicating it.
-- **Metabase** cards (KPI, line, bar) are upserted by a stable logical key, so retries never create duplicates.
+- **Metabase** cards (KPI, line, bar, combo, heatmap, ranked table, scatter) are grouped into question-driven pages and upserted by a stable logical key, so retries never create duplicates.
 - The approved version is exported as a **ZIP or a Pull Request** containing the dbt project, tests, loaders, publish and dashboard scripts, pinned Docker setup and the DAG, so a clean machine can rebuild the marts and dashboards without calling DataForge.
 
 ---
@@ -233,6 +233,7 @@ DataForge/
 │   │   └── db/                # ORM models, sessions, checkpointer setup
 │   ├── worker/                # Sandbox worker and publisher processes
 │   ├── migrations/            # Alembic migrations
+│   ├── scripts/               # Manual trials and recovery drills, not part of the app
 │   └── tests/                 # Unit and Postgres integration tests
 ├── frontend/
 │   ├── public/fonts/          # Self-hosted Crimson Pro, Inter, JetBrains Mono
@@ -267,7 +268,7 @@ uv run --locked mypy app worker tests ../scripts/check_conventions.py
 uv run --locked python ../scripts/check_conventions.py
 
 cd ../frontend
-npm run ci    # Biome, tsc --noEmit, vite build
+npm run ci    # Biome, tsc --noEmit, node --test, vite build
 ```
 
 | CI job | Checks |
@@ -275,7 +276,7 @@ npm run ci    # Biome, tsc --noEmit, vite build
 | `conventions` | No comments in code, ASCII-only source files |
 | `backend-lint` | `ruff format --check`, `ruff check`, strict mypy |
 | `backend-test` | Postgres 16, `alembic upgrade head`, `alembic check`, checkpointer setup, pytest including integration tests against Metabase and Qdrant |
-| `frontend` | `npm ci`, Biome, `tsc --noEmit`, `vite build` |
+| `frontend` | `npm ci`, Biome, `tsc --noEmit`, `node --test`, `vite build` |
 | `images` | `docker compose config`, backend and Airflow images, `dbt --version` in the isolated venv, DAG tests |
 | `security` | gitleaks, `pip-audit` (backend, dbt and export locks), `npm audit` |
 

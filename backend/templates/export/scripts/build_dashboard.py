@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from dashboard_layout import dashcards, parameters
+from dashboard_layout import dashboard_body
 from metabase_client import MetabaseClient
 from psycopg.conninfo import conninfo_to_dict
 
@@ -51,16 +51,16 @@ async def main() -> None:
             card_ids.append(card_id)
         marker = f"dataforge:{bundle['slug']}:dashboard"
         dashboard_id = await upsert(client, "dashboard", marker, {"name": bundle["name"]})
-        filters = list(dict.fromkeys(name for card in bundle["cards"] for name in card["filters"]))
         await client.save(
             "dashboard",
             dashboard_id,
-            {
-                "parameters": parameters(filters),
-                "dashcards": dashcards(
-                    bundle["cards"], card_ids, await client.dashboard_cards(dashboard_id)
-                ),
-            },
+            dashboard_body(
+                bundle["cards"],
+                card_ids,
+                bundle["pages"],
+                tab_ids=await client.dashboard_tabs(dashboard_id),
+                dashcard_ids=await client.dashboard_cards(dashboard_id),
+            ),
         )
         sys.stdout.write(client.dashboard_url(dashboard_id) + "\n")
 

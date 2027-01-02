@@ -11,6 +11,7 @@ from app.api.deps import SessionDep
 from app.api.schemas import RegisterRequest, TokenResponse, normalize_email
 from app.core.config import get_api_settings
 from app.core.security import create_access_token, hash_password, verify_password
+from app.db.errors import violates_unique
 from app.db.models import User
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -36,7 +37,7 @@ async def register(
     except IntegrityError as exc:
         await session.rollback()
 
-        if _is_duplicate_email(exc):
+        if violates_unique(exc, "uq_users_email"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Email already registered",
@@ -89,12 +90,3 @@ def _make_token_response(user_id: UUID) -> TokenResponse:
         settings.jwt_ttl_minutes,
     )
     return TokenResponse(access_token=token)
-
-
-def _is_duplicate_email(exc: IntegrityError) -> bool:
-    """Identify the email unique violation from the asyncpg driver."""
-    driver_error = getattr(exc.orig, "__cause__", None)
-    return (
-        getattr(driver_error, "sqlstate", None) == "23505"
-        and getattr(driver_error, "constraint_name", None) == "uq_users_email"
-    )

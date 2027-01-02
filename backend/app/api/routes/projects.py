@@ -1,23 +1,19 @@
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import (
-    CurrentUserDep,
-    SessionDep,
-    require_project_member,
-    require_role,
-)
+from app.api.deps import CurrentUserDep, EngineerDep, ProjectMemberDep, SessionDep
 from app.api.schemas import (
     ApprovalHistoryOut,
     MemberAdd,
+    MemberOut,
     ProjectCreate,
     ProjectOut,
 )
+from app.db.errors import violates_unique
 from app.db.models import (
     Approval,
     Project,
@@ -28,16 +24,6 @@ from app.db.models import (
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
-
-EngineerDep = Annotated[
-    User,
-    Depends(require_role(ProjectRole.ENGINEER)),
-]
-
-ProjectMemberDep = Annotated[
-    User,
-    Depends(require_project_member),
-]
 
 
 @router.get("", response_model=list[ProjectOut])
@@ -125,7 +111,7 @@ async def create_project(
     except IntegrityError as exc:
         await session.rollback()
 
-        if _is_duplicate_slug(exc):
+        if violates_unique(exc, "uq_projects_slug"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Project slug already exists",
@@ -137,6 +123,26 @@ async def create_project(
         raise
 
     return response
+
+
+@router.get("/{project_id}/members", response_model=list[MemberOut])
+async def list_members(
+    project_id: uuid.UUID,
+    _member: ProjectMemberDep,
+    session: SessionDep,
+) -> list[MemberOut]:
+    """List each project member once, with every role they hold."""
+    result = await session.execute(
+        select(User.id, User.email, ProjectMember.role)
+        .join(ProjectMember, ProjectMember.user_id == User.id)
+        .where(ProjectMember.project_id == project_id)
+        .order_by(User.email, ProjectMember.role)
+    )
+    members: dict[uuid.UUID, MemberOut] = {}
+    for user_id, email, role in result:
+        member = members.setdefault(user_id, MemberOut(user_id=user_id, email=email, roles=[]))
+        member.roles.append(role)
+    return list(members.values())
 
 
 @router.post("/{project_id}/members", status_code=204)
@@ -215,6 +221,37 @@ async def add_member(
         raise
 
 
+@router.delete("/{project_id}/members/{user_id}", status_code=204)
+async def remove_member(
+    project_id: uuid.UUID,
+    user_id: uuid.UUID,
+    _engineer: EngineerDep,
+    session: SessionDep,
+) -> None:
+    """Revoke every project role of a user, always keeping one Engineer in charge."""
+    await session.execute(select(Project.id).where(Project.id == project_id).with_for_update())
+    engineers = set(
+        await session.scalars(
+            select(ProjectMember.user_id).where(
+                ProjectMember.project_id == project_id,
+                ProjectMember.role == ProjectRole.ENGINEER,
+            )
+        )
+    )
+    if engineers == {user_id}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A project needs at least one Engineer",
+        )
+    await session.execute(
+        delete(ProjectMember).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == user_id,
+        )
+    )
+    await session.commit()
+
+
 @router.get(
     "/{project_id}/approvals",
     response_model=list[ApprovalHistoryOut],
@@ -250,12 +287,3 @@ async def approval_history(
         )
         for approval in approvals
     ]
-
-
-def _is_duplicate_slug(exc: IntegrityError) -> bool:
-    """Identify the project slug unique violation from asyncpg."""
-    driver_error = getattr(exc.orig, "__cause__", None)
-    return (
-        getattr(driver_error, "sqlstate", None) == "23505"
-        and getattr(driver_error, "constraint_name", None) == "uq_projects_slug"
-    )

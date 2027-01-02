@@ -7,10 +7,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from app.api.deps import SessionDep
+from app.api.deps import SessionDep, get_storage
 from app.core.config import get_api_settings
 from app.db.models import Job, JobStatus
-from app.ingest.storage import Storage
 from app.services import pipelines
 from app.services.batches import SchemaChangedError
 
@@ -49,9 +48,8 @@ class PublicationOut(BaseModel):
 @router.get("/next-batch", response_model=NextBatchOut)
 async def next_batch(project_id: uuid.UUID, session: SessionDep) -> NextBatchOut:
     """Tell the scheduler which complete batch to run, or why it must stop."""
-    storage = Storage(get_api_settings().storage_root)
     try:
-        batch = await pipelines.next_batch(session, storage, project_id)
+        batch = await pipelines.next_batch(session, get_storage(), project_id)
     except SchemaChangedError:
         return NextBatchOut(status="schema_changed")
     except pipelines.PipelineError as exc:

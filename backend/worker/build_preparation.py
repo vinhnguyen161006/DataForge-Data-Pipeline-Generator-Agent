@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
 from app.db.models import CodeVersion, Job, JobQueue, JobStatus, PipelineRun
+from app.jobs.kinds import BENCHMARK_JOB_KIND, DBT_BUILD_JOB_KIND
 from app.jobs.queue import JobOwnershipLostError
 from app.jobs.reports import RewriteTask
 from app.services.batches import assert_batch_ready
@@ -22,9 +23,6 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from app.ingest.storage import Storage
-
-BUILD_KIND = "dbt_build"
-BENCHMARK_KIND = "rewrite_benchmark"
 
 
 class BenchmarkPayload(BaseModel):
@@ -49,7 +47,7 @@ async def prepare_sandbox_job(
         select(Job).where(
             Job.id == job_id,
             Job.queue == JobQueue.SANDBOX,
-            Job.kind.in_([BUILD_KIND, BENCHMARK_KIND]),
+            Job.kind.in_([DBT_BUILD_JOB_KIND, BENCHMARK_JOB_KIND]),
             Job.status == JobStatus.RUNNING,
             Job.locked_by == worker_id,
             Job.attempts == attempt,
@@ -67,13 +65,13 @@ async def prepare_sandbox_job(
     )
     source = job
     extra: dict[str, object] = {}
-    if job.kind == BENCHMARK_KIND:
+    if job.kind == BENCHMARK_JOB_KIND:
         payload = BenchmarkPayload.model_validate(job.payload)
         build = await session.get(Job, payload.build_job_id)
         if (
             build is None
             or build.run_id != run.id
-            or build.kind != BUILD_KIND
+            or build.kind != DBT_BUILD_JOB_KIND
             or build.status is not JobStatus.SUCCEEDED
             or build.payload["code_version_id"] != str(code.id)
         ):

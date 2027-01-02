@@ -20,11 +20,11 @@ from app.db.models import (
 )
 from app.ingest.storage import Storage
 from app.jobs import queue
+from app.jobs.kinds import SCHEDULED_PUBLISH_JOB_KIND
 from app.services.approvals import read_verified_tree
 from app.services.batches import check_schema_unchanged
 
 POINTER_NAME = "dag_config.json"
-SCHEDULED_PUBLISH_KIND = "scheduled_publish"
 
 
 class PipelineError(Exception):
@@ -98,7 +98,7 @@ async def request_publication(
     published = await current_publication(session, project_id)
     if published.code_version_id != code_version_id:
         raise PipelineError("Another version was published in the meantime")
-    key = f"{SCHEDULED_PUBLISH_KIND}:{code_version_id}:{batch_id}"
+    key = f"{SCHEDULED_PUBLISH_JOB_KIND}:{code_version_id}:{batch_id}"
     failures = len(
         (
             await session.scalars(
@@ -111,7 +111,7 @@ async def request_publication(
     return await queue.enqueue(
         session,
         queue=JobQueue.PUBLISHER,
-        kind=SCHEDULED_PUBLISH_KIND,
+        kind=SCHEDULED_PUBLISH_JOB_KIND,
         payload={"approval_id": str(published.approval_id), "batch_id": str(batch_id)},
         serial_key=f"publish:{project_id}",
         idempotency_key=f"{key}:{failures}",

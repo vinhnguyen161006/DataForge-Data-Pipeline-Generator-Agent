@@ -8,6 +8,7 @@ import { ClarificationPanel } from "../components/run/ClarificationPanel";
 import { Published, RetryButton } from "../components/run/Published";
 import { WorkflowSteps } from "../components/run/WorkflowSteps";
 import { LoadError } from "../components/workspace/LoadError";
+import { shortId } from "../format";
 import { useProject } from "../hooks/useProjects";
 import { useRunBuilds } from "../hooks/useRunBuilds";
 import { useRunPolling } from "../hooks/useRunPolling";
@@ -15,8 +16,6 @@ import { recordRunStatus } from "../progress";
 import { navigate } from "../router";
 import { CodeGatePage } from "./CodeGatePage";
 import { DesignGatePage } from "./DesignGatePage";
-
-const SHORT_ID_LENGTH = 8;
 
 const WORKING: Record<string, { title: string; text: string }> = {
   profile: {
@@ -257,8 +256,7 @@ export function RunPage({ projectId, runId }: { projectId: string; runId: string
   return (
     <div className="rn">
       <div className="ws-crumb rn-crumb">
-        {project?.name ?? "Project"} / Run{" "}
-        <span className="lp-mono">{runId.slice(0, SHORT_ID_LENGTH)}</span>
+        {project?.name ?? "Project"} / Run <span className="lp-mono">{shortId(runId)}</span>
       </div>
       {error !== null && <LoadError error={error} onRetry={refresh} />}
       {stale && (

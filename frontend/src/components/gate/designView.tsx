@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { CardSpec, DataDesign, Justified } from "../../api/types";
+import type { CardSpec, DashboardRequirements, DataDesign, Justified } from "../../api/types";
 
 export interface Decision {
   index: string;
@@ -21,7 +21,46 @@ export interface Entity {
   fields: { name: string; role: string; note: string }[];
 }
 
-const CARD_LABEL: Record<CardSpec["type"], string> = { kpi: "KPI", line: "Line", bar: "Bar" };
+export const CARD_LABEL: Record<CardSpec["type"], string> = {
+  kpi: "KPI",
+  line: "Line",
+  bar: "Bar",
+  combo: "Combo",
+  heatmap: "Heatmap",
+  table: "Table",
+  scatter: "Scatter",
+};
+
+function cardLine(card: CardSpec): ReactNode {
+  const paired = ["combo", "scatter", "bar"].includes(card.type) && card.second_metric;
+  const grouped = ["heatmap", "line", "bar"].includes(card.type) && card.second_dimension;
+  return (
+    <>
+      {CARD_LABEL[card.type]} &middot; {card.title} &middot; <code>{card.metric}</code>
+      {paired && (
+        <>
+          {" "}
+          and <code>{card.second_metric}</code>
+        </>
+      )}
+      {card.type !== "kpi" && card.dimension && <> by {card.dimension}</>}
+      {grouped && <> and {card.second_dimension}</>}
+    </>
+  );
+}
+
+function boardLines(board: DashboardRequirements): ReactNode[] {
+  const pages = board.pages ?? [];
+  if (pages.length === 0) {
+    return board.cards.map(cardLine);
+  }
+  return pages.flatMap((page) => [
+    <strong key={page.title}>
+      {page.title}: {page.question}
+    </strong>,
+    ...board.cards.filter((card) => card.page === page.title).map(cardLine),
+  ]);
+}
 
 function openOf(items: Justified[]): string[] {
   return items.flatMap((item) => item.open_questions);
@@ -121,15 +160,7 @@ export function decisionsOf(design: DataDesign): Decision[] {
     decision(
       6,
       "Dashboard",
-      [
-        ...board.cards.map((card) => (
-          <>
-            {CARD_LABEL[card.type]} &middot; {card.title} &middot; <code>{card.metric}</code>
-            {card.dimension && <> by {card.dimension}</>}
-          </>
-        )),
-        <>Filters: {list(board.filters) || "none"}</>,
-      ],
+      [...boardLines(board), <>Filters: {list(board.filters) || "none"}</>],
       [board],
     ),
   ];
@@ -166,6 +197,11 @@ export function entitiesOf(design: DataDesign): Entity[] {
     fields: [
       ...dimension.business_key.map((name) => ({ name, role: "business key", note: "" })),
       ...dimension.attributes.map((name) => ({ name, role: "attribute", note: "" })),
+      ...(dimension.bands ?? []).map((band) => ({
+        name: band.label,
+        role: "band",
+        note: band.condition,
+      })),
     ],
   }));
   return [...facts, ...dimensions];

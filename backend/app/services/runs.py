@@ -2,7 +2,8 @@ import asyncio
 import logging
 import math
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
 from langgraph.types import Command, StateSnapshot
@@ -29,6 +30,7 @@ from app.graph.interrupts import (
     pending_adapter,
 )
 from app.graph.state import PipelineState
+from app.jobs.kinds import PROFILE_JOB_KIND
 from app.profiler.schemas import DataProfile
 from app.services import approvals
 from app.services.run_lock import run_lock
@@ -93,6 +95,25 @@ class RunReplyValidationError(ValueError):
 
 class RunDecisionForbiddenError(Exception):
     """The user may not take this decision, e.g. an Engineer approving their own code."""
+
+
+@contextmanager
+def _skip_unreadable_run(run_id: uuid.UUID) -> Iterator[None]:
+    """Keep one run whose stored data no longer validates from blocking every other run.
+
+    Database and other temporary errors still propagate, so the whole pass is retried.
+    """
+    try:
+        yield
+    except ValidationError as exc:
+        detail = exc.json(include_input=False, include_url=False, include_context=False)
+        logger.error(
+            "Skipped a run with unreadable data", extra={"run_id": str(run_id), "detail": detail}
+        )
+    except RunReplyValidationError as exc:
+        logger.error(
+            "Skipped a run with unreadable data", extra={"run_id": str(run_id), "detail": str(exc)}
+        )
 
 
 def _human_pending(snapshot: StateSnapshot) -> tuple[str, HumanRequest]:
@@ -188,7 +209,7 @@ async def resume_run(
         _validate_reply(pending, reply, design_version_id, context)
         if isinstance(reply, CodeGateReply) and reply.decision != "edit":
             try:
-                await approvals.review_independence(session, project_id, reply.user_id)
+                await approvals.review_independence(session, project_id, run_id, reply.user_id)
             except approvals.ApprovalNotAllowedError as exc:
                 raise RunDecisionForbiddenError(str(exc)) from exc
         session.add(
@@ -269,8 +290,9 @@ async def deliver_resume_intents(
         ).all()
     delivered = 0
     for intent_id, run_id in intents:
-        async with run_lock(factory, run_id):
-            delivered += await _deliver_resume_intent_locked(factory, graph, context, intent_id)
+        with _skip_unreadable_run(run_id):
+            async with run_lock(factory, run_id):
+                delivered += await _deliver_resume_intent_locked(factory, graph, context, intent_id)
     return delivered
 
 
@@ -450,8 +472,8 @@ def _job_consumed(snapshot: StateSnapshot, job: Job) -> bool:
         return True
     return (
         "consumed_job_ids" not in snapshot.values
-        and job.kind == "profile"
-        and job.idempotency_key == f"profile:{job.run_id}"
+        and job.kind == PROFILE_JOB_KIND
+        and job.idempotency_key == f"{PROFILE_JOB_KIND}:{job.run_id}"
         and bool(snapshot.values.get("profile"))
     )
 
@@ -492,7 +514,7 @@ async def _deliver_job_locked(
     if not isinstance(pending, JobWait) or pending.job_id != job.id or pending.job_kind != job.kind:
         return False
     outcome = JobOutcome(job_id=job.id, status=job.status, result=job.result, error=job.last_error)
-    if job.kind == "profile" and job.status is JobStatus.SUCCEEDED:
+    if job.kind == PROFILE_JOB_KIND and job.status is JobStatus.SUCCEEDED:
         outcome.result = DataProfile.model_validate(job.result).model_dump(mode="json")
     await _mark_job_resuming(factory, job.run_id)
     await _drive_run(
@@ -519,14 +541,9 @@ async def deliver_finished_jobs(
         for job in jobs:
             if job.run_id is None:
                 continue
-            async with run_lock(factory, job.run_id):
-                try:
+            with _skip_unreadable_run(job.run_id):
+                async with run_lock(factory, job.run_id):
                     resumed += await _deliver_job_locked(factory, graph, context, job.id)
-                except ValidationError:
-                    logger.error(
-                        "Job delivery rejected an invalid payload",
-                        extra={"job_id": str(job.id), "run_id": str(job.run_id)},
-                    )
         after_id = jobs[-1].id
         if len(jobs) < DELIVERY_BATCH_SIZE:
             break
@@ -545,23 +562,33 @@ async def recover_pending_runs(
             )
         ).all()
     for run_id in run_ids:
-        async with run_lock(factory, run_id):
-            async with factory() as session:
-                pending_intents = list(
-                    await session.scalars(
-                        select(RunResumeIntent.id).where(
-                            RunResumeIntent.run_id == run_id,
-                            RunResumeIntent.delivered.is_(False),
-                        )
-                    )
-                )
-            for intent_id in pending_intents:
-                await _deliver_resume_intent_locked(factory, graph, context, intent_id)
-            snapshot = await graph.aget_state(thread_config(run_id))
-            unstarted = not snapshot.values
-            if unstarted or await sync_run(factory, graph, run_id) is RunStatus.RUNNING:
-                await _drive_run(factory, graph, context, run_id)
+        with _skip_unreadable_run(run_id):
+            async with run_lock(factory, run_id):
+                await _recover_run_locked(factory, graph, context, run_id)
     return len(run_ids)
+
+
+async def _recover_run_locked(
+    factory: async_sessionmaker[AsyncSession],
+    graph: PipelineGraph,
+    context: GraphContext,
+    run_id: uuid.UUID,
+) -> None:
+    async with factory() as session:
+        pending_intents = list(
+            await session.scalars(
+                select(RunResumeIntent.id).where(
+                    RunResumeIntent.run_id == run_id,
+                    RunResumeIntent.delivered.is_(False),
+                )
+            )
+        )
+    for intent_id in pending_intents:
+        await _deliver_resume_intent_locked(factory, graph, context, intent_id)
+    snapshot = await graph.aget_state(thread_config(run_id))
+    unstarted = not snapshot.values
+    if unstarted or await sync_run(factory, graph, run_id) is RunStatus.RUNNING:
+        await _drive_run(factory, graph, context, run_id)
 
 
 async def _logged(step: str, work: Awaitable[int]) -> bool:

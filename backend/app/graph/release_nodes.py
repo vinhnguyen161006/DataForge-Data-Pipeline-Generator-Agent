@@ -11,13 +11,11 @@ from app.db.models import ApprovalDecision, CodeOrigin, CodeVersion, JobQueue, J
 from app.graph.context import GraphContext
 from app.graph.interrupts import CodeGateReply, CodeGateRequest
 from app.graph.jobs import consumed, enqueue_job, wait_for_job
-from app.graph.nodes import build_failure, store_code_version
+from app.graph.nodes import store_code_version
 from app.graph.state import PipelineState
-from app.jobs.reports import ExecutionReportData
+from app.jobs.kinds import DASHBOARD_JOB_KIND, PUBLISH_JOB_KIND
+from app.jobs.reports import ExecutionReportData, build_failure
 from app.services import approvals
-
-PUBLISH_JOB_KIND = "publish"
-DASHBOARD_JOB_KIND = "metabase_sync"
 
 
 async def edited_code(

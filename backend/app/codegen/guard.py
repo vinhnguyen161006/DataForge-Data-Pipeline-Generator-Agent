@@ -86,10 +86,6 @@ FORBIDDEN_NODES = (
 )
 
 
-class GuardViolation(ValueError):
-    pass
-
-
 def _denied_function(node: exp.Func) -> str | None:
     if isinstance(node, exp.Anonymous):
         name = node.name.lower()

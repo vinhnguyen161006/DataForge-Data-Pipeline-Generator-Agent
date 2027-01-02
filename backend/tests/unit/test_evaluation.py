@@ -75,6 +75,13 @@ def test_answers_are_compared_as_multisets_of_rows(tmp_path: Path) -> None:
     (tmp_path / "expected" / "by_city.csv").write_text("town,revenue\nHanoi,5.25\nHue,10.5\n")
     catalog = make_mart(tmp_path / "good.duckdb")
     assert wrong_answers(task, sales_design(), tmp_path / "good.duckdb", catalog) == []
+    combined = sales_design()
+    count = combined.metrics[0].model_copy(update={"name": "orders", "expression": "count(*)"})
+    combined.metrics.append(count)
+    combined.dashboard.cards[-1] = combined.dashboard.cards[-1].model_copy(
+        update={"type": "combo", "metric": "orders", "second_metric": "revenue"}
+    )
+    assert wrong_answers(task, combined, tmp_path / "good.duckdb", catalog) == []
     make_mart(tmp_path / "bad.duckdb", extra=", (2, '2', DATE '2026-01-06', 5.25)")
     wrong = wrong_answers(task, sales_design(), tmp_path / "bad.duckdb", catalog)
     assert wrong == ["total", "by_city"]

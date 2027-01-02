@@ -874,3 +874,29 @@ async def test_accepted_return_or_edit_survives_a_backend_restart(
         )
         assert current["status"] == "published"
         assert decisions.seen == [str(run_id)]
+
+
+@pytest.mark.parametrize("entry_point", ["deliver_resume_intents", "recover_pending_runs"])
+async def test_unreadable_reply_does_not_block_other_runs(
+    decisions: DecisionScenario, monkeypatch: pytest.MonkeyPatch, entry_point: str
+) -> None:
+    """One stored reply that no longer validates must not stop startup or later runs."""
+    runs_by_age = [await decisions.reach(), await decisions.reach()]
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "deliver_resume_intents", AsyncMock(return_value=0))
+        for run_id, view in runs_by_age:
+            assert (await decisions.post(run_id, decision_body(view))).status_code == 200
+    (broken_id, _), (healthy_id, _) = runs_by_age
+    async with decisions.base.factory.begin() as session:
+        intent = await session.scalar(
+            select(RunResumeIntent).where(RunResumeIntent.run_id == broken_id)
+        )
+        assert intent is not None
+        intent.payload = {"decision": "no-longer-supported"}
+    assert decisions.context is not None
+    await getattr(service, entry_point)(
+        decisions.base.factory, decisions.base.app.state.graph, decisions.context
+    )
+    delivered = {item.run_id: item.delivered for item in await decisions.receipts()}
+    assert delivered == {broken_id: False, healthy_id: True}
+    assert decisions.seen == [str(healthy_id)]

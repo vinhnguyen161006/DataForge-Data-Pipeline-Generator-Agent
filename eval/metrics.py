@@ -9,9 +9,8 @@ from pydantic import BaseModel, Field
 from app.agents.schemas import DataDesign
 from app.compare.benchmark import TimingSamples
 from app.compare.multiset import compare_queries
-from app.graph.nodes import PASSED_TESTS
-from app.jobs.reports import ExecutionReportData
-from app.metabase.cards import CardError, card_query
+from app.jobs.reports import PASSED_TESTS, ExecutionReportData
+from app.metabase.cards import CardError, card_metrics, card_query
 from tasks import EvalTask
 
 GRAIN_WEIGHT, KEY_WEIGHT, RELATIONSHIP_WEIGHT = 20, 15, 15
@@ -111,7 +110,14 @@ def wrong_answers(
     wrong = []
     with duckdb.connect(str(database), read_only=True) as connection:
         cards = []
-        for card in design.dashboard.cards:
+        answered = [
+            card.model_copy(update={"type": "bar", "metric": name, "second_metric": None})
+            if card.type in {"combo", "scatter", "bar", "table"}
+            else card
+            for card in design.dashboard.cards
+            for name in [item.name for item in card_metrics(design, card)]
+        ]
+        for card in answered:
             try:
                 query = card_query(
                     design, card, marts, schema="mart", dialect="duckdb", with_filters=False

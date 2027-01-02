@@ -16,16 +16,28 @@ if TYPE_CHECKING:
 
     from app.jobs.reports import ExecutionReportData, RewriteMeasurement, RewriteTask
     from worker.build_protocol import BenchmarkRequest, BuildRequest
+    from worker.duckdb_runtime import DuckDBLimits
 
 PASSED_MODEL = "success"
+
+
+def _database_options(workspace: Path, limits: DuckDBLimits) -> dict[str, str]:
+    """DuckDB settings shared by the dbt build, the measurement and the benchmark."""
+    scratch = workspace / "duckdb-tmp"
+    scratch.mkdir(exist_ok=True)
+    return {
+        "threads": str(limits.threads),
+        "memory_limit": f"{limits.memory_mb}MiB",
+        "temp_directory": str(scratch),
+        "max_temp_directory_size": f"{limits.max_temp_mb}MiB",
+        "autoinstall_known_extensions": "false",
+        "autoload_known_extensions": "false",
+    }
 
 
 def _write_profile(workspace: Path, request: BuildRequest) -> None:
     import yaml
 
-    limits = request.limits
-    scratch = workspace / "duckdb-tmp"
-    scratch.mkdir(exist_ok=True)
     profile = {
         "dataforge": {
             "target": "local",
@@ -33,15 +45,8 @@ def _write_profile(workspace: Path, request: BuildRequest) -> None:
                 "local": {
                     "type": "duckdb",
                     "path": str(workspace / "warehouse.duckdb"),
-                    "threads": limits.threads,
-                    "config_options": {
-                        "threads": limits.threads,
-                        "memory_limit": f"{limits.memory_mb}MiB",
-                        "temp_directory": str(scratch),
-                        "max_temp_directory_size": f"{limits.max_temp_mb}MiB",
-                        "autoinstall_known_extensions": "false",
-                        "autoload_known_extensions": "false",
-                    },
+                    "threads": request.limits.threads,
+                    "config_options": _database_options(workspace, request.limits),
                 }
             },
         }
@@ -128,19 +133,9 @@ def build(workspace: Path, request: BuildRequest) -> ExecutionReportData:
 def _connect(workspace: Path, request: BuildRequest | BenchmarkRequest) -> DuckDBPyConnection:
     import duckdb
 
-    limits = request.limits
-    scratch = workspace / "duckdb-tmp"
-    scratch.mkdir(exist_ok=True)
     return duckdb.connect(
         str(workspace / "warehouse.duckdb"),
-        config={
-            "threads": str(limits.threads),
-            "memory_limit": f"{limits.memory_mb}MiB",
-            "temp_directory": str(scratch),
-            "max_temp_directory_size": f"{limits.max_temp_mb}MiB",
-            "autoinstall_known_extensions": "false",
-            "autoload_known_extensions": "false",
-        },
+        config={**_database_options(workspace, request.limits)},
     )
 
 

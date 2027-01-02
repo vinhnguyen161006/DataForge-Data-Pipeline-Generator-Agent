@@ -1,11 +1,9 @@
 import { useState } from "react";
-import { ApiError, editCode } from "../api/client";
+import { editCode, isConflict } from "../api/client";
 import type { CodeView, Run } from "../api/types";
 import { useRunWork } from "./useRunWork";
 
 type Edits = Record<string, string>;
-
-const HTTP_CONFLICT = 409;
 
 export interface CodeEdits {
   edits: Edits;
@@ -75,7 +73,7 @@ export function useCodeEdits(
       onSaved(next);
     } catch (caught) {
       setBusy(false);
-      if (caught instanceof ApiError && caught.status === HTTP_CONFLICT) {
+      if (isConflict(caught)) {
         onStale();
         return;
       }

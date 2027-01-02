@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
+from app.db.errors import violates_unique
 from app.db.models import Job, JobQueue, JobStatus
 
 if TYPE_CHECKING:
@@ -139,20 +140,11 @@ async def claim_next(
             await session.flush()
 
     except IntegrityError as exc:
-        if _is_running_serial_conflict(exc):
+        if violates_unique(exc, "uq_jobs_running_serial_key"):
             return None
         raise
 
     return job
-
-
-def _is_running_serial_conflict(exc: IntegrityError) -> bool:
-    """Identify a running serial-key unique violation from the asyncpg driver."""
-    driver_error = getattr(exc.orig, "__cause__", None)
-    return (
-        getattr(driver_error, "sqlstate", None) == "23505"
-        and getattr(driver_error, "constraint_name", None) == "uq_jobs_running_serial_key"
-    )
 
 
 async def _lock_job(session: AsyncSession, job_id: uuid.UUID) -> None:
@@ -163,6 +155,27 @@ async def _lock_job(session: AsyncSession, job_id: uuid.UUID) -> None:
 
     if locked_id is None:
         raise JobOwnershipLostError("Job no longer exists")
+
+
+async def _update_owned_job(
+    session: AsyncSession, job_id: uuid.UUID, *, worker_id: str, attempt: int, **values: Any
+) -> None:
+    """Write to the job only while this live attempt still owns it."""
+    updated_id: uuid.UUID | None = await session.scalar(
+        update(Job)
+        .where(
+            Job.id == job_id,
+            Job.status == JobStatus.RUNNING,
+            Job.locked_by == worker_id,
+            Job.attempts == attempt,
+            Job.lease_expires_at > func.clock_timestamp(),
+        )
+        .values(**values)
+        .returning(Job.id)
+        .execution_options(synchronize_session=False)
+    )
+    if updated_id is None:
+        raise JobOwnershipLostError("The worker no longer owns this job attempt")
 
 
 async def heartbeat(
@@ -184,29 +197,16 @@ async def heartbeat(
     async with factory.begin() as session:
         await _lock_job(session, job_id)
 
-        statement = (
-            update(Job)
-            .where(
-                Job.id == job_id,
-                Job.status == JobStatus.RUNNING,
-                Job.locked_by == worker_id,
-                Job.attempts == attempt,
-                Job.lease_expires_at > func.clock_timestamp(),
-            )
-            .values(
-                lease_expires_at=func.greatest(
-                    Job.lease_expires_at,
-                    func.clock_timestamp() + timedelta(seconds=lease_seconds),
-                ),
-            )
-            .returning(Job.id)
-            .execution_options(synchronize_session=False)
+        await _update_owned_job(
+            session,
+            job_id,
+            worker_id=worker_id,
+            attempt=attempt,
+            lease_expires_at=func.greatest(
+                Job.lease_expires_at,
+                func.clock_timestamp() + timedelta(seconds=lease_seconds),
+            ),
         )
-
-        updated_id: uuid.UUID | None = await session.scalar(statement)
-
-        if updated_id is None:
-            raise JobOwnershipLostError("The worker no longer owns this job attempt")
 
 
 async def complete(
@@ -225,31 +225,18 @@ async def complete(
     async with factory.begin() as session:
         await _lock_job(session, job_id)
 
-        statement = (
-            update(Job)
-            .where(
-                Job.id == job_id,
-                Job.status == JobStatus.RUNNING,
-                Job.locked_by == worker_id,
-                Job.attempts == attempt,
-                Job.lease_expires_at > func.clock_timestamp(),
-            )
-            .values(
-                status=JobStatus.SUCCEEDED,
-                result=result,
-                finished_at=func.clock_timestamp(),
-                locked_by=None,
-                lease_expires_at=None,
-                delivered=False,
-            )
-            .returning(Job.id)
-            .execution_options(synchronize_session=False)
+        await _update_owned_job(
+            session,
+            job_id,
+            worker_id=worker_id,
+            attempt=attempt,
+            status=JobStatus.SUCCEEDED,
+            result=result,
+            finished_at=func.clock_timestamp(),
+            locked_by=None,
+            lease_expires_at=None,
+            delivered=False,
         )
-
-        updated_id: uuid.UUID | None = await session.scalar(statement)
-
-        if updated_id is None:
-            raise JobOwnershipLostError("The worker no longer owns this job attempt")
 
 
 async def fail(
@@ -279,33 +266,20 @@ async def fail(
 
         should_retry = retryable and attempt < max_attempts
 
-        statement = (
-            update(Job)
-            .where(
-                Job.id == job_id,
-                Job.status == JobStatus.RUNNING,
-                Job.locked_by == worker_id,
-                Job.attempts == attempt,
-                Job.lease_expires_at > func.clock_timestamp(),
-            )
-            .values(
-                status=JobStatus.QUEUED if should_retry else JobStatus.FAILED,
-                run_after=(func.clock_timestamp() + backoff if should_retry else Job.run_after),
-                last_error=error,
-                locked_by=None,
-                lease_expires_at=None,
-                finished_at=None if should_retry else func.clock_timestamp(),
-                result=None,
-                delivered=False,
-            )
-            .returning(Job.id)
-            .execution_options(synchronize_session=False)
+        await _update_owned_job(
+            session,
+            job_id,
+            worker_id=worker_id,
+            attempt=attempt,
+            status=JobStatus.QUEUED if should_retry else JobStatus.FAILED,
+            run_after=(func.clock_timestamp() + backoff if should_retry else Job.run_after),
+            last_error=error,
+            locked_by=None,
+            lease_expires_at=None,
+            finished_at=None if should_retry else func.clock_timestamp(),
+            result=None,
+            delivered=False,
         )
-
-        updated_id: uuid.UUID | None = await session.scalar(statement)
-
-        if updated_id is None:
-            raise JobOwnershipLostError("The worker no longer owns this job attempt")
 
 
 async def reclaim_expired(

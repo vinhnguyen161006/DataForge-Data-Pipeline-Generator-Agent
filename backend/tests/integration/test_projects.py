@@ -30,6 +30,7 @@ from app.db.models import (
     ReviewMode,
     User,
 )
+from app.services.approvals import ApprovalNotAllowedError, review_independence
 
 pytestmark = pytest.mark.integration
 
@@ -1539,6 +1540,119 @@ async def test_history_access_is_revoked_when_last_membership_is_removed(
 
     after = await projects_client.get(path, headers=member_project.reviewer_headers)
     assert after.status_code == 403
+
+
+async def _remove_member(
+    client: AsyncClient, headers: dict[str, str], project_id: UUID, user_id: UUID
+) -> Response:
+    return await client.delete(f"/api/projects/{project_id}/members/{user_id}", headers=headers)
+
+
+async def test_every_member_lists_members_with_their_roles(
+    projects_client: AsyncClient,
+    db_session: AsyncSession,
+    project_password: str,
+    member_project: MemberProject,
+) -> None:
+    path = f"/api/projects/{member_project.project_id}/members"
+    for headers in (member_project.engineer_headers, member_project.reviewer_headers):
+        listed = await projects_client.get(path, headers=headers)
+        assert listed.status_code == 200
+        assert {item["user_id"]: item["roles"] for item in listed.json()} == {
+            str(member_project.engineer_id): ["engineer"],
+            str(member_project.reviewer_id): ["reviewer"],
+        }
+        assert all(set(item) == {"user_id", "email", "roles"} for item in listed.json())
+
+    _, outsider_headers = await _register_account(projects_client, db_session, project_password)
+    assert (await projects_client.get(path, headers=outsider_headers)).status_code == 403
+    assert (await projects_client.get(path)).status_code == 401
+
+
+async def test_solo_creator_is_listed_once_with_both_roles(
+    projects_client: AsyncClient, creator: tuple[User, dict[str, str]]
+) -> None:
+    _, headers = creator
+    created = await _create(projects_client, headers, f"solo-{uuid4().hex}", "solo")
+    listed = await projects_client.get(
+        f"/api/projects/{created.json()['id']}/members", headers=headers
+    )
+    assert [item["roles"] for item in listed.json()] == [["engineer", "reviewer"]]
+
+
+async def test_removed_member_loses_access_and_retry_is_an_empty_204(
+    projects_client: AsyncClient, member_project: MemberProject
+) -> None:
+    path = f"/api/projects/{member_project.project_id}/members"
+    for _ in range(2):
+        removed = await _remove_member(
+            projects_client,
+            member_project.engineer_headers,
+            member_project.project_id,
+            member_project.reviewer_id,
+        )
+        assert removed.status_code == 204
+        assert removed.content == b""
+    denied = await projects_client.get(path, headers=member_project.reviewer_headers)
+    assert denied.status_code == 403
+    listed = await projects_client.get(path, headers=member_project.engineer_headers)
+    assert [item["user_id"] for item in listed.json()] == [str(member_project.engineer_id)]
+
+
+async def test_only_engineers_remove_members(
+    projects_client: AsyncClient, member_project: MemberProject
+) -> None:
+    denied = await _remove_member(
+        projects_client,
+        member_project.reviewer_headers,
+        member_project.project_id,
+        member_project.engineer_id,
+    )
+    assert denied.status_code == 403
+
+
+async def test_last_engineer_cannot_be_removed(
+    projects_client: AsyncClient,
+    db_session: AsyncSession,
+    project_password: str,
+    member_project: MemberProject,
+) -> None:
+    async def remove_creator() -> Response:
+        return await _remove_member(
+            projects_client,
+            member_project.engineer_headers,
+            member_project.project_id,
+            member_project.engineer_id,
+        )
+
+    rejected = await remove_creator()
+    assert rejected.status_code == 409
+    assert rejected.json() == {"detail": "A project needs at least one Engineer"}
+
+    second, _ = await _register_account(projects_client, db_session, project_password)
+    granted = await _grant_member(
+        projects_client,
+        member_project.engineer_headers,
+        member_project.project_id,
+        second.email,
+        ProjectRole.ENGINEER,
+    )
+    assert granted.status_code == 204
+    assert (await remove_creator()).status_code == 204
+
+
+async def test_former_engineer_cannot_review_a_run_they_designed(
+    db_session: AsyncSession, member_project: MemberProject
+) -> None:
+    """Removing and re-adding someone as Reviewer must not launder their own design."""
+    project_id, reviewer_id = member_project.project_id, member_project.reviewer_id
+    designed = await _seed_approval(db_session, project_id, reviewer_id, gate=Gate.DESIGN)
+    other = await _seed_approval(
+        db_session, project_id, member_project.engineer_id, gate=Gate.DESIGN
+    )
+    with pytest.raises(ApprovalNotAllowedError, match="decided on the design"):
+        await review_independence(db_session, project_id, designed.run_id, reviewer_id)
+    assert await review_independence(db_session, project_id, other.run_id, reviewer_id)
 
 
 @pytest.fixture

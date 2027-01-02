@@ -65,7 +65,10 @@ export function useRunPolling(
   }, [projectId, runId, intervalMs, settled]);
 
   const refresh = useCallback(() => {
-    getRun(projectId, runId).then(setRun, setError);
+    getRun(projectId, runId).then((next) => {
+      setRun(next);
+      setError(null);
+    }, setError);
   }, [projectId, runId]);
 
   return { run, error, setRun, refresh };

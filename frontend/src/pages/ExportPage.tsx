@@ -6,6 +6,7 @@ import type { CodeView, Project, Run } from "../api/types";
 import { CodeFiles } from "../components/gate/CodeFiles";
 import { DashboardAction } from "../components/run/Published";
 import { describeError, LoadError } from "../components/workspace/LoadError";
+import { shortId } from "../format";
 import { useApprovalHistory } from "../hooks/useApprovalHistory";
 import { useCodeEdits } from "../hooks/useCodeEdits";
 import { useCodeReview } from "../hooks/useCodeReview";
@@ -13,7 +14,6 @@ import { useProject } from "../hooks/useProjects";
 import { useRunPolling } from "../hooks/useRunPolling";
 import { navigate } from "../router";
 
-const SHORT_ID_LENGTH = 8;
 const DEFAULT_BRANCH = "main";
 
 function exportError(caught: unknown): ReactNode {
@@ -225,9 +225,12 @@ function ExportBody({
   onRunChange: (run: Run) => void;
   onStale: () => void;
 }) {
-  const approvals = useApprovalHistory(project.id, run.id, "code");
+  const { history, error } = useApprovalHistory(project.id, run.id, "code");
   const published = run.status === "published";
-  const approved = approvals.some((entry) => entry.decision === "approved");
+  const approved = history.some((entry) => entry.decision === "approved");
+  if (!published && error !== null) {
+    return <LoadError error={error} />;
+  }
   if (!published && !approved) {
     return (
       <p className="ws-muted">
@@ -263,9 +266,8 @@ export function ExportPage({ projectId, runId }: { projectId: string; runId: str
       <div>
         <h1 className="ws-h1">Export</h1>
         <p className="ws-lede">
-          Take the approved version of run{" "}
-          <span className="lp-mono gt-ink">{runId.slice(0, SHORT_ID_LENGTH)}</span> with you. The
-          ZIP and the pull request hold the same files.
+          Take the approved version of run <span className="lp-mono gt-ink">{shortId(runId)}</span>{" "}
+          with you. The ZIP and the pull request hold the same files.
         </p>
       </div>
       {error !== null && <LoadError error={error} onRetry={refresh} />}

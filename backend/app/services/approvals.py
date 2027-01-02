@@ -53,11 +53,12 @@ async def version_parts(
 
 
 async def review_independence(
-    session: AsyncSession, project_id: uuid.UUID, approver_id: uuid.UUID
+    session: AsyncSession, project_id: uuid.UUID, run_id: uuid.UUID, approver_id: uuid.UUID
 ) -> bool:
     """Require the Reviewer role and return whether the review is independent.
 
-    In team mode the Reviewer must not also be an Engineer. In solo mode one person
+    In team mode the Reviewer must not also be an Engineer, nor have decided on the
+    design of this run as an Engineer before their role changed. In solo mode one person
     does both, and the approval records that no independent review took place.
     """
     project = await session.get(Project, project_id)
@@ -73,6 +74,16 @@ async def review_independence(
     independent = ProjectRole.ENGINEER not in roles
     if project.review_mode is ReviewMode.TEAM and not independent:
         raise ApprovalNotAllowedError("In team mode the Reviewer must differ from the Engineer")
+    if project.review_mode is ReviewMode.TEAM and await session.scalar(
+        select(Approval.id)
+        .where(
+            Approval.run_id == run_id,
+            Approval.gate == Gate.DESIGN,
+            Approval.approver_id == approver_id,
+        )
+        .limit(1)
+    ):
+        raise ApprovalNotAllowedError("You decided on the design of this run as an Engineer")
     return independent and project.review_mode is ReviewMode.TEAM
 
 
@@ -90,7 +101,7 @@ async def record_approval(
     run = await session.get(PipelineRun, run_id)
     if run is None:
         raise LookupError(f"Run {run_id} does not exist")
-    independent = await review_independence(session, run.project_id, approver_id)
+    independent = await review_independence(session, run.project_id, run_id, approver_id)
     existing = await session.scalar(
         select(Approval).where(
             Approval.run_id == run_id,

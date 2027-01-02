@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ApiError, decideCode } from "../api/client";
+import { decideCode, isConflict } from "../api/client";
 import type { CodeDecision, CodeOrigin, CodeView, Evidence, Run } from "../api/types";
 import { CodeFiles } from "../components/gate/CodeFiles";
 import { EvidencePanel } from "../components/gate/EvidencePanel";
@@ -10,7 +10,6 @@ import { useCodeEdits } from "../hooks/useCodeEdits";
 import { useCodeReview } from "../hooks/useCodeReview";
 import { clearWork } from "../progress";
 
-const HTTP_CONFLICT = 409;
 const SHORT_FINGERPRINT = 12;
 
 const ORIGIN: Record<CodeOrigin, string> = {
@@ -38,7 +37,7 @@ function CodeReview({
   onDecided,
   onStale,
 }: GateProps & { code: CodeView; evidence: Evidence }) {
-  const history = useApprovalHistory(projectId, runId, "code");
+  const { history, error: historyError } = useApprovalHistory(projectId, runId, "code");
   const work = useCodeEdits(projectId, runId, code, onDecided, onStale);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -59,7 +58,7 @@ function CodeReview({
       onDecided(next);
     } catch (caught) {
       setBusy(false);
-      if (caught instanceof ApiError && caught.status === HTTP_CONFLICT) {
+      if (isConflict(caught)) {
         onStale();
         return;
       }
@@ -99,6 +98,8 @@ function CodeReview({
         <strong>Approval Gate 2</strong>
         <span>Nothing is published until a Reviewer approves this version.</span>
       </div>
+
+      {historyError !== null && <LoadError error={historyError} />}
 
       <div className="cg-review">
         <ReviewCard

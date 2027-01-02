@@ -462,19 +462,6 @@ async def test_project_members_can_reach_the_polling_resource_lookup(
 
 
 @pytest.mark.parametrize("project_index", [0, 1], ids=["first-project", "second-project"])
-async def test_scoped_batch_lookup_returns_the_requested_batch(
-    db_session: AsyncSession, run_access_data: RunAccessData, project_index: int
-) -> None:
-    batch = await runs._get_project_batch(
-        db_session,
-        run_access_data.project_ids[project_index],
-        run_access_data.batch_ids[project_index],
-    )
-    assert batch.id == run_access_data.batch_ids[project_index]
-    assert batch.project_id == run_access_data.project_ids[project_index]
-
-
-@pytest.mark.parametrize("project_index", [0, 1], ids=["first-project", "second-project"])
 async def test_scoped_run_lookup_returns_the_requested_run(
     db_session: AsyncSession, run_access_data: RunAccessData, project_index: int
 ) -> None:

@@ -39,6 +39,16 @@ export function validateDesign(design: DataDesign): string[] {
     if (blank(card.key) || blank(card.title) || blank(card.metric)) {
       problems.push(`Card ${index + 1}: fill in key, title and metric.`);
     }
+    if ((card.type === "combo" || card.type === "scatter") && blank(card.second_metric ?? "")) {
+      problems.push(`Card ${index + 1}: a ${card.type} needs a second metric.`);
+    }
+    const pages = (design.dashboard.pages ?? []).map((page) => page.title);
+    if (pages.length > 0 && !pages.includes(card.page ?? "")) {
+      problems.push(`Card ${index + 1}: choose one of the pages ${pages.join(", ")}.`);
+    }
+    if (card.type === "heatmap" && blank(card.second_dimension ?? "")) {
+      problems.push(`Card ${index + 1}: a heatmap needs a second dimension.`);
+    }
   });
   return [
     ...problems,

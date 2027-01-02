@@ -204,3 +204,11 @@ def test_prefix_id_names_are_relationship_candidates(tmp_path: Path) -> None:
     )
     assert relation.match_ratio == 0.5
     assert relation.orphan_count == 1
+
+
+def test_numbers_report_quantiles_for_band_limits(tmp_path: Path) -> None:
+    rows = "\n".join(f"{number},x{number}" for number in range(1, 101))
+    profile = profile_csv(tmp_path, {"orders.csv": f"amount,label\n{rows}\n"})
+    amount, label = profile.tables[0].columns
+    assert amount.quantiles == pytest.approx([10, 25, 50, 75, 90], abs=2)
+    assert label.quantiles == []

@@ -4,11 +4,10 @@ import type { ReactNode } from "react";
 import { logout } from "../../api/client";
 import { getAccountEmail } from "../../api/session";
 import type { Project } from "../../api/types";
+import { shortId } from "../../format";
 import { useProject } from "../../hooks/useProjects";
 import { Link, navigate, type Route } from "../../router";
 import { Logo } from "../landing/Logo";
-
-const SHORT_ID_LENGTH = 8;
 
 interface NavItem {
   label: string;
@@ -55,7 +54,7 @@ function navGroups(route: Route, project: Project | undefined): NavGroup[] {
   if (projectId && runId) {
     groups.push({
       heading: "Run",
-      detail: runId.slice(0, SHORT_ID_LENGTH),
+      detail: shortId(runId),
       items: [
         { label: "Run status", to: { name: "run", projectId, runId } },
         { label: "Export", to: { name: "export", projectId, runId } },
@@ -97,7 +96,7 @@ function WorkspaceHeader({ route, project }: { route: Route; project: Project | 
         {runId && (
           <>
             <span className="ws-slash">/</span>
-            <span className="lp-mono ws-run">{runId.slice(0, SHORT_ID_LENGTH)}</span>
+            <span className="lp-mono ws-run">{shortId(runId)}</span>
           </>
         )}
       </nav>

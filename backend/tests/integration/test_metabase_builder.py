@@ -12,6 +12,7 @@ import pytest
 from psycopg.conninfo import conninfo_to_dict
 from sqlalchemy import select
 
+from app.agents.schemas import CardSpec, DashboardPage, validate_design
 from app.db.models import MetabaseObject, Project, User
 from app.metabase.builder import build_dashboard
 from app.metabase.client import MetabaseClient, MetabaseError
@@ -58,6 +59,51 @@ async def test_retries_update_the_same_cards_and_dashboard(
     with duckdb.connect(str(path)) as connection:
         connection.execute(MART)
     design = sales_design()
+    count = design.metrics[0].model_copy(update={"name": "orders", "expression": "count(*)"})
+    design.metrics.append(count)
+    design.dashboard.metrics.append("orders")
+    design.dashboard.cards[:0] = [
+        CardSpec(
+            key="orders_and_revenue",
+            title="Orders and revenue by day",
+            type="combo",
+            metric="orders",
+            second_metric="revenue",
+            dimension="order_date",
+        ),
+        CardSpec(
+            key="revenue_matrix",
+            title="Revenue by day and city",
+            type="heatmap",
+            metric="revenue",
+            dimension="order_date",
+            second_dimension="city",
+        ),
+    ]
+    design.dashboard.cards += [
+        CardSpec(
+            key="city_ranking",
+            title="Cities",
+            type="table",
+            metric="revenue",
+            dimension="city",
+        ),
+        CardSpec(
+            key="city_scatter",
+            title="Orders against revenue",
+            type="scatter",
+            metric="orders",
+            second_metric="revenue",
+            dimension="city",
+        ),
+    ]
+    design.dashboard.pages = [
+        DashboardPage(title="Overview", question="How much is sold?"),
+        DashboardPage(title="Cities", question="Which city buys most?"),
+    ]
+    for card in design.dashboard.cards:
+        card.page = "Cities" if "city" in card.key else "Overview"
+    assert validate_design(design) == []
     publish_version(
         dsn,
         project_slug=slug,
@@ -107,7 +153,7 @@ async def test_retries_update_the_same_cards_and_dashboard(
 
         url = await build()
         first = await objects()
-        assert len(first) == 4
+        assert len(first) == 8
 
         async with session_factory.begin() as session:
             forgotten = await session.scalar(
@@ -121,6 +167,8 @@ async def test_retries_update_the_same_cards_and_dashboard(
         assert await objects() == first
 
         dashboard_id = first["dashboard", "main"]
+        tabs = await client.dashboard_tabs(dashboard_id)
+        assert list(tabs) == ["Overview", "Cities", "Definitions"]
         revenue = first["card", "revenue_total"]
         dashcard_id = (await client.dashboard_cards(dashboard_id))[revenue]
         filtered = await client.client.post(
@@ -128,11 +176,14 @@ async def test_retries_update_the_same_cards_and_dashboard(
             json={"parameters": [{"id": "city", "value": "Hue"}]},
         )
         assert filtered.json().get("data", filtered.json())["rows"] == [[10.5]], filtered.text
-        assert len(await client.dashboard_cards(dashboard_id)) == 3
+        assert len(await client.dashboard_cards(dashboard_id)) == 7
 
-        design.dashboard.cards.pop()
+        design.dashboard.cards = [
+            card for card in design.dashboard.cards if card.key != "revenue_by_city"
+        ]
         assert await build() == url
-        assert len(await client.dashboard_cards(dashboard_id)) == 2
+        assert len(await client.dashboard_cards(dashboard_id)) == 6
+        assert await client.dashboard_tabs(dashboard_id) == tabs
         assert not await client.exists("card", first["card", "revenue_by_city"])
 
 
